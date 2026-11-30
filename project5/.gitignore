@@ -1,0 +1,6 @@
+/dataset/
+/prepared/
+/runs/
+__pycache__/
+/yolov8n.pt
+/yolo11n.pt
