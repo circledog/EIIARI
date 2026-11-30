@@ -10,7 +10,7 @@
 | 調整訓練、接續或更改 Drive 輸出 | [Colab Notebook](YOLO11n_Colab_Training_project6.ipynb) 第 2、6–9 節 | `RUN_NAME`、`RESUME`、`augmentation.json`、`best.pt`／`best.onnx` |
 | 建立 TensorRT 引擎或單張推論 | [USER_CHECKLIST.md](USER_CHECKLIST.md) 第 4 節、[trt_yolo11.py](yolo11n/trt_yolo11.py) | [utils/yolo.py](yolo11n/utils/yolo.py) 處理 TensorRT 綁定、前處理和解碼。 [yolo/](yolo11n/yolo/) 有選用的轉換 CLI |
 | 更改車道線、目標點或路牌動作 | [車控 Notebook](yolo11n/project6.ipynb) 第 4–7 節 | [control.py](yolo11n/control.py) 負責轉向與輪速，[lane_mask.py](yolo11n/utils/lane_mask.py) 提供選用的亮膠帶遮罩，[yolo_classes.py](yolo11n/utils/yolo_classes.py) 定義 ID 映射 |
-| 處理鏡頭、預覽與清理 | [車控 Notebook](yolo11n/project6.ipynb) 第 2–3、6、8–9 節 | [visualization.py](yolo11n/utils/visualization.py) 畫框。 [camera.py](yolo11n/utils/camera.py) 與 [display.py](yolo11n/utils/display.py) 供推論 CLI 使用 |
+| 處理鏡頭、預覽與清理 | [車控 Notebook](yolo11n/project6.ipynb) 第 2–3、6–9 節 | [preview.py](yolo11n/utils/preview.py) 在背景限速更新預覽，[latest_slot.py](yolo11n/utils/latest_slot.py) 只保存最新結果，[visualization.py](yolo11n/utils/visualization.py) 畫框。 [camera.py](yolo11n/utils/camera.py) 與 [display.py](yolo11n/utils/display.py) 供推論 CLI 使用 |
 
 ## 資料流
 
@@ -30,5 +30,7 @@ Nano 相機 BGR → TensorRT 路牌框／車控類別 ID ───────�
 - `control.py` 已逐位元確認與 `project4.zip` 內的版本相同。附件的 `live_demo.ipynb` 建立控制器，`drive.py` 呼叫 `update()`。Project 6 改由雙線提供目標並在自己的行駛迴圈套用路牌規則。
 - Colab 第 4 節的 `project4_motion_kernel` 改寫自附件 `augmentation.py` 的 `motion_kernel`，以 OpenCV 陣列直接處理影像。旋轉仍用同一仿射矩陣投影 YOLO 框的四個角；附件的旋轉只處理單一回歸點。舊 run 的設定缺少 `motion_kernel` 欄位時，接續使用原本的旋轉線核。
 - 附件 `preprocessing.py` 的 `lane_mask()` 已接入車控 Notebook 第 4 節的 `project4_tape` 模式。Project 4 用遮罩標出膠帶後交給模型預測目標點，Project 6 對遮罩取邊緣，再以 Hough 分出左右線並求中點。預設 `gray` 模式保留原灰階流程。
+
+- 預覽沿用附件的 `LatestSlot`，並把 `DisplayWorker` 的背景繪製與限速模式接到車控 Notebook。相機初始化只顯示一張快照，行駛時由背景執行緒更新畫框、JPEG 與 Widget。
 
 改動入口、資料路徑或函式名稱時，同步更新兩份地圖的對應列。
