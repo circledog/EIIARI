@@ -14,6 +14,7 @@
 | 手動匯出或建引擎 | [yolo/](yolo11n/yolo/) | `yolo_to_onnx.check_onnx(path)` 驗證匯出；`onnx_to_tensorrt.build_engine(...)` 解析 ONNX 並序列化引擎 |
 | TensorRT 輸入、輸出與資源 | [utils/yolo.py](yolo11n/utils/yolo.py) | `TRT_YOLO` 載入引擎；`TrtYOLO11.detect(img, conf_th)` 接受 BGR 並回傳原圖座標框、分數、類別；`decode_yolo11(...)` 解析張量、NMS、反算座標及類別；`close()` 釋放資源 |
 | 類別名稱、推論畫框與 CLI | [yolo_classes.py](yolo11n/utils/yolo_classes.py)、[visualization.py](yolo11n/utils/visualization.py)、[trt_yolo11.py](yolo11n/trt_yolo11.py) | `get_cls_dict(...)` 依映射找類名；`BBoxVisualization.draw_bboxes(...)` 畫框；`main(argv)` 執行單張、影片或相機推論 |
+| 白膠帶遮罩、亮色背景干擾 | [lane_mask.py](yolo11n/utils/lane_mask.py)、車控 Notebook `project6-08` | `lane_mask(bgr, ...)` 輸出 0／255 膠帶遮罩。`LANE_INPUT='project4_tape'` 將遮罩送入原有 Canny／Hough 流程 |
 | ROI、循線與藍色目標點 | [車控 Notebook](yolo11n/project6.ipynb) `project6-08`／`-12` | `getROI(img, vertices)` 遮罩；`getAverageLines(origin_road)` 取得分組平均線；`lane_center(lines)` 回傳工作影像目標 x 或 `None`；`draw_lane(frame, lines)` 畫回原圖 |
 | 轉向角、PID、輪速緩升 | 車控 Notebook `project6-10`、[control.py](yolo11n/control.py) | `lane_motor_values(lines, controller, now)` 正規化目標；`SteeringController.raw_angle(x,y)` 求角度；`update(xy, now)` 回傳左右輪指令及狀態；`reset()` 清除過去狀態 |
 | 路牌優先序、冷卻和停車 | 車控 Notebook `project6-10`／`-14` | `reset_actions()` 初始化狀態；`getNearest(...)` 依門檻、冷卻、封閉優先與框寬選類；`apply_signs(...)` 套用減速／停車。行駛格檢查影格時效，再呼叫 `robot.set_motors()` |
