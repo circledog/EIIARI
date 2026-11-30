@@ -45,7 +45,7 @@
 
 ### 2. 訓練與匯出
 
-將 `road_signs.zip` 放入 Drive 的 `MyDrive/project6/`，在 Colab 啟用 GPU 後依序執行 `YOLO11n_Colab_Training_project6.ipynb`。筆記本會檢查配對並建立 `data.yaml`。由官方 `yolo11n.pt` 開始，以 320 像素、100 epochs、batch 8 訓練，顯示記憶體不足時可改 batch 4。保存 `runs/road11/` 的權重、`args.yaml`、`results.csv`、套件版本和驗證樣例，記錄 precision、recall、mAP50、mAP50–95 與各類誤判。意外中斷時，以同一 run 的 `last.pt` 接續，先還原 Colab 暫存資料。
+將 `road_signs.zip` 放入 Drive 的 `MyDrive/project6/`，在 Colab 啟用 GPU 後依序執行 `YOLO11n_Colab_Training_project6.ipynb`。筆記本會檢查配對，每張訓練圖加上一張旋轉（±12°、同步更新 YOLO 框）及隨機方向動態模糊（3、5、7 或 9 像素）的副本，再建立 `data.yaml`。驗證集使用原始影像。由官方 `yolo11n.pt` 開始，以 320 像素、100 epochs、batch 8 訓練，顯示記憶體不足時可改 batch 4。保存 `runs/road11_aug/` 的權重、`augmentation.json`、`args.yaml`、`results.csv`、套件版本和驗證樣例，記錄 precision、recall、mAP50、mAP50–95 與各類誤判。意外中斷時，以同一 run 的 `last.pt` 接續，先還原 Colab 暫存資料。
 
 從 `best.pt` 匯出 `best.onnx`，使用 batch 1、320×320、opset 12、固定尺寸、關閉內嵌 NMS 和 simplify。執行 ONNX checker 並確認輸入 `(1, 3, 320, 320)`、輸出 `(1, 8, 2100)` 及四類順序。資料與權重的版本應能對應到同一筆訓練紀錄。
 

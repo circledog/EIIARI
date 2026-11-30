@@ -76,9 +76,9 @@ python3 -m zipfile -l road_signs.zip
 
 1. 上傳 `road_signs.zip` 到 Google Drive 的 **我的雲端硬碟／project6**。開啟 Colab，選「檔案 → 上傳筆記本」，上傳 `YOLO11n_Colab_Training_project6.ipynb`。
 2. 選「執行階段 → 變更執行階段類型 → GPU」。逐節執行，授權掛載自己的 Drive。若安裝套件後 Colab 要求重啟，重啟後從 GPU 檢查繼續。
-3. 確認主控台列出 GPU 與 train／val 圖數，訓練預設 320、100 epochs、batch 8。記憶體不足時改 batch 4，使用新的 `RUN_NAME`。意外中斷時先用原 run 完成資料準備，再將 `RESUME=True` 從 `last.pt` 接續。
+3. 確認主控台列出 GPU 與 train／val 圖數，第 4 節預設每張訓練圖建立一張旋轉＋隨機方向動態模糊的副本，驗證集維持原始影像。可在第 2 節調整 `AUGMENT_ROTATION_DEGREES`、`AUGMENT_BLUR_LENGTHS` 和 `AUGMENT_SEED`，或設 `AUGMENT_TRAIN=False`。訓練預設 320、100 epochs、batch 8。記憶體不足時改 batch 4，使用新的 `RUN_NAME`。意外中斷時先用原 run 完成資料準備，再將 `RESUME=True` 從 `last.pt` 接續。延續既有 run 時使用原資料 ZIP，並沿用 `augmentation.json` 記錄的設定；若接續更新前的 run，將 `AUGMENT_TRAIN` 關閉。
 4. 模型訓練後檢查驗證預覽，完成 ONNX 檢查。看到輸入 `(1, 3, 320, 320)`、輸出 `(1, 8, 2100)` 及 opset 12 後，再下載 `best.onnx`。
-5. 保留同一 run 下的 `weights/best.pt`、`weights/last.pt`、`weights/best.onnx`、`args.yaml`、`results.csv`、套件版本及專案根目錄的 `data.yaml`。記錄驗證指標、各類正確及誤判的影像供報告使用。
+5. 保留同一 run 下的 `augmentation.json`、`weights/best.pt`、`weights/last.pt`、`weights/best.onnx`、`args.yaml`、`results.csv`、套件版本及專案根目錄的 `data.yaml`。記錄驗證指標、各類正確及誤判的影像供報告使用。
 
 ## 4. 把模型放到 Nano，建立並測試引擎
 
