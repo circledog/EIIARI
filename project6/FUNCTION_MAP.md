@@ -18,6 +18,6 @@
 | ROI、循線與藍色目標點 | [車控 Notebook](yolo11n/project6.ipynb) `project6-08`／`-12` | `getROI(img, vertices)` 遮罩；`getAverageLines(origin_road)` 取得分組平均線；`lane_center(lines)` 回傳工作影像目標 x 或 `None`；`draw_lane(frame, lines)` 畫回原圖 |
 | 轉向角、PID、輪速緩升 | 車控 Notebook `project6-10`、[control.py](yolo11n/control.py) | `lane_motor_values(lines, controller, now)` 正規化目標；`SteeringController.raw_angle(x,y)` 求角度；`update(xy, now)` 回傳左右輪指令及狀態；`reset()` 清除過去狀態 |
 | 路牌優先序、冷卻和停車 | 車控 Notebook `project6-10`／`-14` | `reset_actions()` 初始化狀態；`getNearest(...)` 依門檻、冷卻、封閉優先與框寬選類；`apply_signs(...)` 套用減速／停車。行駛格檢查影格時效，再呼叫 `robot.set_motors()` |
-| 車控相機與收尾 | 車控 Notebook `project6-06`／`-16`／`-18` | 頂層程式建立 USB／CSI 相機，停止馬達，停止預覽執行緒並釋放相機和引擎 |
+| 車控相機與收尾 | 車控 Notebook `project6-06`／`-14` | 第 3 節建立 USB／CSI 相機；`stop_driving()` 只停車；`close_resources()` 停車並由 `finish_cleanup()` 等背景工作結束後釋放資源 |
 | 行駛預覽卡頓、跳幀與停止 | [preview.py](yolo11n/utils/preview.py)、[latest_slot.py](yolo11n/utils/latest_slot.py)、車控 Notebook `project6-12`／`-14` | `PreviewWorker.publish(item)` 覆寫等待顯示的快照；`_run()` 限速取最新幀並呼叫 `render_driving_preview(item)`，在背景畫框、編碼及更新 Widget；`stop(timeout)` 有界等待 |
 | 行駛中調參、開始與停止 | 車控 Notebook `project6-14`、[drive_session.py](yolo11n/utils/drive_session.py) | `apply_controls()` 更新參數快照；`drive_frames(session)` 每幀套用；`DriveSession.start()` 啟動背景執行緒，`set_motors()` 與 `stop()` 共用鎖以阻擋停止後的輪速寫入 |

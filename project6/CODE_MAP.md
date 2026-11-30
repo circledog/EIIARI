@@ -10,7 +10,7 @@
 | 調整訓練、接續或更改 Drive 輸出 | [Colab Notebook](YOLO11n_Colab_Training_project6.ipynb) 第 2、6–9 節 | `RUN_NAME`、`RESUME`、`augmentation.json`、`best.pt`／`best.onnx` |
 | 建立 TensorRT 引擎或單張推論 | [USER_CHECKLIST.md](USER_CHECKLIST.md) 第 4 節、[trt_yolo11.py](yolo11n/trt_yolo11.py) | [utils/yolo.py](yolo11n/utils/yolo.py) 處理 TensorRT 綁定、前處理和解碼。 [yolo/](yolo11n/yolo/) 有選用的轉換 CLI |
 | 更改車道線、目標點或路牌動作 | [車控 Notebook](yolo11n/project6.ipynb) 第 4–7 節 | [control.py](yolo11n/control.py) 負責轉向與輪速，[lane_mask.py](yolo11n/utils/lane_mask.py) 提供選用的亮膠帶遮罩，[yolo_classes.py](yolo11n/utils/yolo_classes.py) 定義 ID 映射 |
-| 處理鏡頭、預覽與清理 | [車控 Notebook](yolo11n/project6.ipynb) 第 2–3、6–9 節 | [preview.py](yolo11n/utils/preview.py) 在背景限速更新預覽，[latest_slot.py](yolo11n/utils/latest_slot.py) 只保存最新結果，[visualization.py](yolo11n/utils/visualization.py) 畫框。 [camera.py](yolo11n/utils/camera.py) 與 [display.py](yolo11n/utils/display.py) 供推論 CLI 使用 |
+| 處理鏡頭、預覽與清理 | [車控 Notebook](yolo11n/project6.ipynb) 第 2–3、6–7 節 | [preview.py](yolo11n/utils/preview.py) 在背景限速更新預覽，[latest_slot.py](yolo11n/utils/latest_slot.py) 只保存最新結果，[visualization.py](yolo11n/utils/visualization.py) 畫框。 [camera.py](yolo11n/utils/camera.py) 與 [display.py](yolo11n/utils/display.py) 供推論 CLI 使用 |
 
 ## 資料流
 
