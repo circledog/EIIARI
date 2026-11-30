@@ -1,0 +1,10 @@
+# PC / Colab side (training, pruning, ONNX). The Nano uses its JetPack torch + torch2trt.
+torch
+torchvision
+torch-pruning
+onnx
+onnxruntime
+numpy
+pillow
+# headless build: no GUI libraries needed (servers, Colab); training never opens windows
+opencv-python-headless
