@@ -12,6 +12,10 @@
 | 更改車道線、目標點或路牌動作 | [車控 Notebook](yolo11n/project6.ipynb) 第 4–7 節 | [control.py](yolo11n/control.py) 負責轉向與輪速，[lane_mask.py](yolo11n/utils/lane_mask.py) 提供選用的亮膠帶遮罩，[yolo_classes.py](yolo11n/utils/yolo_classes.py) 定義 ID 映射 |
 | 處理鏡頭、預覽與清理 | [車控 Notebook](yolo11n/project6.ipynb) 第 2–3、6–7 節 | [preview.py](yolo11n/utils/preview.py) 在背景限速更新預覽，[latest_slot.py](yolo11n/utils/latest_slot.py) 只保存最新結果，[visualization.py](yolo11n/utils/visualization.py) 畫框。 [camera.py](yolo11n/utils/camera.py) 與 [display.py](yolo11n/utils/display.py) 供推論 CLI 使用 |
 
+## Notebook 交接
+
+Colab 訓練本匯出 `best.onnx` 到 Drive；從 Nano 的 `project6/yolo11n/yolo/` 建立 `best_nano.engine`，由車控本第 1 節載入。車控本第 7 節是最後一節，包含開始行駛、停止馬達及結束並釋放資源。
+
 ## 資料流
 
 ```text

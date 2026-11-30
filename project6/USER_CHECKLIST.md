@@ -16,7 +16,7 @@
 
 ## 1. 取得程式並準備 JetBot
 
-電腦與 JetBot 都需要程式。若兩端都能連 GitHub，在各自終端機執行下列指令。JetBot 端請放到 Jupyter 檔案瀏覽器可見的目錄，例如現有的 `Notebooks/`。
+電腦與 JetBot 都需要程式。訓練端開啟 Colab 訓練本，JetBot 開啟推論與車控本，兩者以 `best.onnx` 交接。若兩端都能連 GitHub，在各自終端機執行下列指令。JetBot 端請放到 Jupyter 檔案瀏覽器可見的目錄，例如現有的 `Notebooks/`。
 
 ```bash
 git clone --branch codex/project6-plan --single-branch https://github.com/hyouka0904/EIIARI.git
@@ -27,7 +27,7 @@ cd EIIARI/project6
 
 ```bash
 git fetch origin
-git switch codex/project6-plan
+git checkout codex/project6-plan
 git pull --ff-only origin codex/project6-plan
 cd project6
 ```
@@ -133,6 +133,10 @@ python3 trt_yolo11.py --model yolo/best_nano.engine \
 2. 先抬輪並保持周圍淨空，確認預覽有路牌框、雙線及中心點。車道中心偏左時右輪相對較快，偏右時左輪相對較快。雙線失效應回報零輪速；可調整 ROI、Canny 和第 5 節 `CONTROL_SETTINGS` 中的 `max_speed`、`kp` 等參數，記下實車設定。預覽顯示的輪速是從零緩升的首幀指令，可用轉向角確認方向。
 3. 由一位組員操作、一位組員在車旁準備斷電，在封閉賽道執行第 7 節並按「開始行駛」。滑桿放開後在下一幀套用設定；面板速度與輪速上限最高為 0.40。依 [計畫文件的實車驗收表](README.md#實車驗收與-demo) 測試雙線直行、缺線停車、四種路牌、同框優先序和手動停車。錄下輪速、動作與時間碼，尤其是停 2 秒、減速到 70%、停 5 秒、封閉停車退出。
 4. 停車時按第 7 節「停止馬達」，可再按「開始行駛」。結束測試時按「結束並釋放資源」，等面板確認鏡頭與引擎已關閉。行駛預覽預設上限 6 FPS、JPEG 品質 60。若連線慢，可在第 6 節調低 `PREVIEW_MAX_FPS` 或設 `PREVIEW_ENABLED=False`。再次使用時依序重跑第 1–7 節。記錄每項通過／失敗、現象、修正與重測結果。
+
+### 重跑車控 Notebook
+
+首次使用或確認面板已顯示「鏡頭與引擎已關閉」後，可以 Run All。第 7 節會顯示操作面板，車輛要等按下「開始行駛」才啟動。若上一次只按「停止馬達」，舊鏡頭仍可能占用裝置，請先用舊面板的「結束並釋放資源」。若面板無回應，先確認車輛已停，必要時切斷馬達供電，再重啟 Kernel。
 
 ## 6. 組裝並繳交
 

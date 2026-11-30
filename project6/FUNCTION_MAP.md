@@ -11,6 +11,7 @@
 | 旋轉後標註框位置 | Colab Notebook `project6-08` | `rotate_labels(label_path, matrix, width, height)` 將原始框四角仿射變換，重算外接框並輸出 YOLO 文字 |
 | 動態模糊方向及舊 run | Colab Notebook `project6-08` | `project4_motion_kernel(length, direction)` 生成正規化線核；`rotated_line_kernel(length, direction)` 用於接續較早的 run；`cv2.filter2D` 套用核 |
 | 訓練、驗證或 ONNX 匯出 | Colab Notebook `project6-12`／`-14`／`-16` | 頂層程式依序呼叫 `YOLO.train()`、`predict()`、`export()`，並檢查 ONNX opset 與張量形狀 |
+| 訓練檔與部署檔的交接 | Colab Notebook `project6-16`、車控 Notebook `project6-02` | Colab 匯出 `best.onnx`；Nano 建立 `yolo/best_nano.engine` 後，車控本呼叫 `TRT_YOLO(...)` 載入 |
 | 手動匯出或建引擎 | [yolo/](yolo11n/yolo/) | `yolo_to_onnx.check_onnx(path)` 驗證匯出；`onnx_to_tensorrt.build_engine(...)` 解析 ONNX 並序列化引擎 |
 | TensorRT 輸入、輸出與資源 | [utils/yolo.py](yolo11n/utils/yolo.py) | `TRT_YOLO` 載入引擎；`TrtYOLO11.detect(img, conf_th)` 接受 BGR 並回傳原圖座標框、分數、類別；`decode_yolo11(...)` 解析張量、NMS、反算座標及類別；`close()` 釋放資源 |
 | 類別名稱、推論畫框與 CLI | [yolo_classes.py](yolo11n/utils/yolo_classes.py)、[visualization.py](yolo11n/utils/visualization.py)、[trt_yolo11.py](yolo11n/trt_yolo11.py) | `get_cls_dict(...)` 依映射找類名；`BBoxVisualization.draw_bboxes(...)` 畫框；`main(argv)` 執行單張、影片或相機推論 |

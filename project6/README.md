@@ -6,6 +6,16 @@
 
 開發與除錯時，先查[程式地圖](CODE_MAP.md)定位入口與檔案，再查[函式地圖](FUNCTION_MAP.md)定位函式或 Notebook 儲存格。
 
+## Notebook 入口與交接檔
+
+| 環境 | Notebook | 工作 |
+| --- | --- | --- |
+| Google Colab | [YOLO11n_Colab_Training_project6.ipynb](YOLO11n_Colab_Training_project6.ipynb) | 讀取資料集、資料增強、訓練與匯出 `best.onnx` |
+| JetBot Jupyter | [yolo11n/project6.ipynb](yolo11n/project6.ipynb) | 載入 `best_nano.engine`，執行推論、車控、預覽與即時調參 |
+| JetBot Jupyter | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) | 採集訓練照片，拍完後關閉鏡頭 |
+
+將 Colab 匯出的 `best.onnx` 放入 JetBot 上的 `project6/yolo11n/yolo/`，再在 Nano 建立 `best_nano.engine`。
+
 ## 截止時間與評分
 
 | 項目 | 截止時間（台灣時間） | 配分 |
@@ -53,7 +63,7 @@
 
 ### 3. 在目標 Nano 部署與預覽
 
-確認 JetPack 4.4／4.5 系列、CUDA 10.2、TensorRT 7.1.3.0、Python 3.6 及 PyCUDA 能辨識 GPU。解開 `yolo11n.zip` 至 `road_following/`，保留 Notebook、`utils/` 和 `yolo/` 的相對位置。部署筆記本選 USB 時使用 jetcam，選 CSI 時使用 JetBot Camera。將 `best.onnx` 放入 `road_following/yolo11n/yolo/`，在該目錄使用目標 Nano 建立 FP16 引擎，並留存 log。
+確認 JetPack 4.4／4.5 系列、CUDA 10.2、TensorRT 7.1.3.0、Python 3.6 及 PyCUDA 能辨識 GPU。部署使用工作分支的 `project6/yolo11n/`，保留 Notebook、`utils/` 和 `yolo/` 的相對位置。部署筆記本選 USB 時使用 jetcam，選 CSI 時使用 JetBot Camera。將 `best.onnx` 放入 `project6/yolo11n/yolo/`，在該目錄使用目標 Nano 建立 FP16 引擎，並留存 log。
 
 ```bash
 /usr/src/tensorrt/bin/trtexec --onnx=best.onnx --explicitBatch \
@@ -120,6 +130,6 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 | `路標.docx` | 四種路牌圖樣。圖樣排列依序是 stop、rail、pedestrian、blocked |
 | `JetBot_Data_Collection.ipynb` | JetBot 鏡頭預覽、手動拍照與同次採集的存圖 |
 | `YOLO11n_Colab_Training_project6.ipynb` | 資料檢查、訓練、權重保存與 ONNX 匯出 |
-| `yolo11n.zip` | Nano 推論、循線及車控程式。部署時需自行產生引擎，可自備測試照片 |
+| `yolo11n.zip` | 教材原始部署範例。實作請使用工作分支的 `project6/yolo11n/` |
 
 交付時可用下列欄位追蹤成果：**組別**＿＿、**成員與分工**＿＿、**資料版本**＿＿、**模型 run**＿＿、**Nano 環境與 engine 版本**＿＿、**實測紀錄位置**＿＿、**DEMO／成果影片**＿＿、**上傳日期時間**＿＿。
