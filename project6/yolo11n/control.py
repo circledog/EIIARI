@@ -115,6 +115,9 @@ class SteeringController(object):
         # Slides' formula (course P.67)
         return math.atan2(x, (0.5 - y) / 2.0), "ok"
 
+    def filter_alpha(self, dt):
+        return _clamp(self.angle_alpha, 0.0, 1.0)
+
     # One control step
     def update(self, xy, now):
         """Raw network output ``xy`` at time ``now`` (s) -> (left, right, status)."""
@@ -149,7 +152,7 @@ class SteeringController(object):
             # Stop
             return self._halt(status)
         # Low-pass filtered angle
-        angle = self.angle + _clamp(self.angle_alpha, 0.0, 1.0) * (raw - self.angle)
+        angle = self.angle + self.filter_alpha(dt) * (raw - self.angle)
         # Rate of change of the filtered angle (rad/s)
         derivative = (angle - self.angle) / dt
         # Integral of the angle, limited against wind-up
