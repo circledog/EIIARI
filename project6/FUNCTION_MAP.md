@@ -1,6 +1,6 @@
 # Project 6 函式地圖
 
-按症狀定位到函式。Notebook 可用 cell ID 搜尋原始檔。跨檔入口和資料流見 [CODE_MAP.md](CODE_MAP.md)。
+「車控 Notebook」指 [yolo11n/project6.ipynb](yolo11n/project6.ipynb)。入口與資料流見[程式地圖](CODE_MAP.md)。用 cell ID 搜尋 Notebook 原始檔。
 
 | 要找的行為 | 位置 | 函式及輸入／輸出 |
 | --- | --- | --- |
@@ -16,10 +16,10 @@
 | TensorRT 輸入、輸出與資源 | [utils/yolo.py](yolo11n/utils/yolo.py) | `TRT_YOLO` 載入引擎；`TrtYOLO11.detect(img, conf_th)` 接受 BGR 並回傳原圖座標框、分數、類別；`decode_yolo11(...)` 解析張量、NMS、反算座標及類別；`close()` 釋放資源 |
 | 類別名稱、推論畫框與 CLI | [yolo_classes.py](yolo11n/utils/yolo_classes.py)、[visualization.py](yolo11n/utils/visualization.py)、[trt_yolo11.py](yolo11n/trt_yolo11.py) | `get_cls_dict(...)` 依映射找類名；`BBoxVisualization.draw_bboxes(...)` 畫框；`main(argv)` 執行單張、影片或相機推論 |
 | 白膠帶遮罩、亮色背景干擾 | [lane_mask.py](yolo11n/utils/lane_mask.py)、車控 Notebook `project6-08` | `lane_mask(bgr, ...)` 輸出 0／255 膠帶遮罩。`LANE_INPUT='project4_tape'` 將遮罩送入原有 Canny／Hough 流程 |
-| ROI、循線與藍色目標點 | [車控 Notebook](yolo11n/project6.ipynb) `project6-08`／`-12` | `getROI(img, vertices)` 遮罩；`getAverageLines(origin_road)` 取得分組平均線；`lane_center(lines, fraction)` 回傳工作影像目標 x 或 `None`；`draw_lane(frame, lines)` 畫回原圖 |
-| 轉向角、PID、輪速緩升 | 車控 Notebook `project6-10`、[control.py](yolo11n/control.py) | `lane_motor_values(lines, controller, now, far_fraction)` 正規化目標；`SteeringController.raw_angle(x,y)` 求角度；`update(xy, now)` 回傳左右輪指令及狀態；`reset()` 清除過去狀態 |
+| ROI、循線與藍色目標點 | 車控 Notebook `project6-08`／`-12` | `getROI(img, vertices)` 遮罩；`getAverageLines(origin_road)` 擬合左右線；`lane_center(lines, fraction)` 取指定高度中點；`draw_lane(frame, lines)` 畫回原圖 |
+| 轉向角、PID、輪速緩升 | 車控 Notebook `project6-10`、[control.py](yolo11n/control.py) | `lane_motor_values(lines, controller, now, far_fraction)` 轉換車道中點；`SteeringController.raw_angle(x,y)` 求角度；`update(xy, now)` 回傳左右輪指令及狀態；`reset()` 清除過去狀態 |
 | 雙前視點轉向、時間濾波與退回單點 | [control_dual.py](yolo11n/control_dual.py)、車控 Notebook `project6-14` | `update_lane(near_x, far_x, now)` 接收兩個點，`raw_angle()` 算方向修正，`filter_alpha(dt)` 算每幀濾波係數。第 7 節下拉選單切換 |
-| 路牌優先序、冷卻和停車 | 車控 Notebook `project6-10`／`-14` | `reset_actions()` 初始化狀態；`getNearest(...)` 依門檻、冷卻、封閉優先與框寬選類；`apply_signs(...)` 套用減速／停車。行駛格檢查影格時效，再呼叫 `robot.set_motors()` |
-| 車控相機與收尾 | 車控 Notebook `project6-06`／`-14` | 第 3 節建立 USB／CSI 相機；`stop_driving()` 只停車；`close_resources()` 停車並由 `finish_cleanup()` 等背景工作結束後釋放資源 |
+| 路牌優先序、冷卻和停車 | 車控 Notebook `project6-10`／`-14` | `reset_actions()` 初始化狀態；`getNearest(...)` 依門檻、冷卻、封閉優先與框寬選類；`apply_signs(...)` 套用減速／停車。行駛格檢查影格時效後寫馬達 |
+| 車控相機與收尾 | 車控 Notebook `project6-06`／`-14` | 第 3 節開相機；`stop_driving()` 只停車；`close_resources()` 停車並由 `finish_cleanup()` 等背景工作結束後釋放資源 |
 | 行駛預覽卡頓、跳幀與停止 | [preview.py](yolo11n/utils/preview.py)、[latest_slot.py](yolo11n/utils/latest_slot.py)、車控 Notebook `project6-12`／`-14` | `PreviewWorker.publish(item)` 覆寫等待顯示的快照；`_run()` 限速取最新幀並呼叫 `render_driving_preview(item)`，在背景畫框、編碼及更新 Widget；`stop(timeout)` 有界等待 |
 | 行駛中調參、開始與停止 | 車控 Notebook `project6-14`、[drive_session.py](yolo11n/utils/drive_session.py) | `apply_controls()` 更新參數快照；`drive_frames(session)` 每幀套用；`DriveSession.start()` 啟動背景執行緒，`set_motors()` 與 `stop()` 共用鎖以阻擋停止後的輪速寫入 |

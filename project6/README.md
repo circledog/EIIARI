@@ -1,20 +1,13 @@
 # Project 6｜JetBot 路牌辨識與走直線實作計畫
 
-課程為「嵌入式智慧影像分析與實境界面」。目標是在 Jetson Nano／JetBot 上以 YOLO11n 辨識四類路牌，沿雙線直線車道行駛，並依路牌執行停車、減速或結束行駛。本文供小組排程、實車驗收與繳交使用。組別、成員、實測結果及成果連結待小組填寫。
+在 Jetson Nano／JetBot 上以 YOLO11n 辨識四類路牌，沿雙線車道行駛並依路牌控制馬達。
 
-可從[工作清單與逐步指令](USER_CHECKLIST.md)開始操作。此目錄包含採集、Colab 訓練、Nano 推論與車控程式，以及資料驗證與打包腳本。
-
-開發與除錯時，先查[程式地圖](CODE_MAP.md)定位入口與檔案，再查[函式地圖](FUNCTION_MAP.md)定位函式或 Notebook 儲存格。
-
-## Notebook 入口與交接檔
-
-| 環境 | Notebook | 工作 |
-| --- | --- | --- |
-| Google Colab | [YOLO11n_Colab_Training_project6.ipynb](YOLO11n_Colab_Training_project6.ipynb) | 讀取資料集、資料增強、訓練與匯出 `best.onnx` |
-| JetBot Jupyter | [yolo11n/project6.ipynb](yolo11n/project6.ipynb) | 載入 `best_nano.engine`，執行推論、車控、預覽與即時調參 |
-| JetBot Jupyter | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) | 採集訓練照片，拍完後關閉鏡頭 |
-
-將 Colab 匯出的 `best.onnx` 放入 JetBot 上的 `project6/yolo11n/yolo/`，再在 Nano 建立 `best_nano.engine`。
+| 要找的內容 | 入口 |
+| --- | --- |
+| 蒐集、訓練、部署與繳交指令 | [工作清單](USER_CHECKLIST.md) |
+| 程式入口、檔案與資料流 | [程式地圖](CODE_MAP.md) |
+| 函式與 Notebook 儲存格 | [函式地圖](FUNCTION_MAP.md) |
+| 模式切換、車控公式與調參 | [車控調參指南](CONTROL_TUNING.md) |
 
 ## 截止時間與評分
 
@@ -42,9 +35,7 @@
 
 ### 1. 蒐集、標註與切分
 
-用附件的 `JetBot_Data_Collection.ipynb` 在 JetBot Jupyter 拍攝。USB 預設以 OpenCV 讀取 `/dev/video0`，CSI 改相機類型。每按一次儲存一張，預設位置為 `dataset/`。拍攝不同角度、距離、燈光及無路牌背景，下載原圖備份。以拍攝批次切分 train／val，避免把連續近似畫面分到兩側，並保留實車測試場景。
-
-在 LabelImg 選 YOLO 格式，依下表的**模型 ID**順序設定類別。每張圖配同名 `.txt`，純背景用空檔；有路牌時每框一列 `class x_center y_center width height`，中心座標與尺寸正規化。確認 train 和 val 都有四類樣本。壓縮檔根目錄為 `road_signs/`，內含 `images/{train,val}/` 及 `labels/{train,val}/`。
+依[工作清單第 2 節](USER_CHECKLIST.md#2-在-jetbot-拍攝在電腦標註)操作。ZIP 根目錄為 `road_signs/`，含 `images/{train,val}/` 與 `labels/{train,val}/`。YOLO 標註每框一列 `class x_center y_center width height`，座標與尺寸須正規化。
 
 | 模型 ID | 類別 | 路牌圖樣（附件《路標》） | 車控 ID | 預期動作 |
 | --- | --- | --- | --- | --- |
@@ -57,40 +48,15 @@
 
 ### 2. 訓練與匯出
 
-將 `road_signs.zip` 放入 Drive 的 `MyDrive/project6/`，在 Colab 啟用 GPU 後依序執行 `YOLO11n_Colab_Training_project6.ipynb`。筆記本會檢查配對，每張訓練圖加上一張旋轉（±12°、同步更新 YOLO 框）及隨機方向動態模糊（3、5、7 或 9 像素）的副本，再建立 `data.yaml`。驗證集使用原始影像。由官方 `yolo11n.pt` 開始，以 320 像素、100 epochs、batch 8 訓練，顯示記憶體不足時可改 batch 4。保存 `runs/road11_aug/` 的權重、`augmentation.json`、`args.yaml`、`results.csv`、套件版本和驗證樣例，記錄 precision、recall、mAP50、mAP50–95 與各類誤判。意外中斷時，以同一 run 的 `last.pt` 接續，先還原 Colab 暫存資料。
-
-從 `best.pt` 匯出 `best.onnx`，使用 batch 1、320×320、opset 12、固定尺寸、關閉內嵌 NMS 和 simplify。執行 ONNX checker 並確認輸入 `(1, 3, 320, 320)`、輸出 `(1, 8, 2100)` 及四類順序。資料與權重的版本應能對應到同一筆訓練紀錄。
+[工作清單第 3 節](USER_CHECKLIST.md#3-在-colab-訓練與匯出)涵蓋 Drive、訓練與接續。預設訓練由官方 `yolo11n.pt` 開始，增強副本採 ±12° 旋轉並同步更新標註，再加 3、5、7 或 9 像素的隨機方向動態模糊。ONNX 固定 batch 1，關閉內嵌 NMS 與 simplify。報告記錄 precision、recall、mAP50、mAP50–95 及各類誤判。
 
 ### 3. 在目標 Nano 部署與預覽
 
-確認 JetPack 4.4／4.5 系列、CUDA 10.2、TensorRT 7.1.3.0、Python 3.6 及 PyCUDA 能辨識 GPU。部署使用工作分支的 `project6/yolo11n/`，保留 Notebook、`utils/` 和 `yolo/` 的相對位置。部署筆記本選 USB 時使用 jetcam，選 CSI 時使用 JetBot Camera。將 `best.onnx` 放入 `project6/yolo11n/yolo/`，在該目錄使用目標 Nano 建立 FP16 引擎，並留存 log。
-
-```bash
-/usr/src/tensorrt/bin/trtexec --onnx=best.onnx --explicitBatch \
-  --saveEngine=best_nano.engine --fp16 --workspace=256 --verbose
-```
-
-開啟 `yolo11n/project6.ipynb`，執行第 1–6 節完成引擎載入、選用單張圖測試與鏡頭預覽。辨識信心門檻預設 0.30。循線將影像轉為 640×480，依序處理灰階、模糊、Canny、ROI 和 Hough，再從左右平均線求車道中心。以預覽確認路牌框、綠色車道線、藍色中心點和修正方向。控制器以 `control.py` 的 teammate 公式計算轉向角，再以低通濾波、PID 和輪速變化率上限輸出左右輪指令。預設巡航上限 0.20，單輪指令上限 0.40。首幀從零開始緩升，預覽可查看原始轉向角。
-
-白膠帶比地板亮時，可在車控 Notebook 第 4 節設 `LANE_INPUT = 'project4_tape'`，使用 Project 4 的膠帶遮罩作為 Canny 輸入。兩種模式共用 ROI、Hough、左右線分組與 80% 高度中點。預設 `gray`；切換後先執行第 6 節預覽，再決定實車模式。
+依[工作清單第 4–5 節](USER_CHECKLIST.md#4-把模型放到-nano建立並測試引擎)建置 FP16 引擎並確認預覽。路牌信心門檻預設 0.30。循線採灰階／模糊、Canny、ROI、Hough 與左右線平均。亮膠帶場景可在第 4 節改用 `LANE_INPUT='project4_tape'`，再執行第 6 節核對預覽。
 
 #### 車控公式
 
-第 7 節的「循線方式」可切換原版與雙前視點。公式、對照測試與各項調整方法見[車控調參指南](CONTROL_TUNING.md)。
-
-在工作影像高度 80% 取雙線中點 $x_c$。將目標轉為 $x=2x_c/640-1$、$y=2(0.8)-1=0.6$，以 $v=(y+1)/2$ 得到原始轉向角
-
-$$
-\theta_{raw}=\operatorname{atan2}(x,\max(0.08,2(0.95-v))).
-$$
-
-濾波角為 $\theta_t=\theta_{t-1}+0.35(\theta_{raw}-\theta_{t-1})$。轉向量為 $s=0.18\theta_t+0.008(\theta_t-\theta_{t-1})/\Delta t$，預設積分及偏置皆為零。基速為 $b=\operatorname{clip}(0.20[1-0.65\min(1,|\theta_t|/(\pi/2))],0.10,0.20)$。左右輪目標分別是 $\operatorname{clip}(b+s,0,0.40)$ 和 $\operatorname{clip}(b-s,0,0.40)$，每秒的出力變化上限為 0.6。
-
-`control.py` 取自提供的部署附件。Project 4 Notebook 文件中的模型輸出為正規化目標點，而 Project 6 由雙線計算目標點並由 YOLO 處理路牌。附件的 `drive.py` 使用另一套 PyTorch 模型載入、相機和顯示工具，Project 6 的行駛迴圈在本 Notebook 內呼叫控制器。
-
-### 4. 實車試跑
-
-在封閉賽道低速測試，安排一位組員在旁隨時可斷電。先確認車輪抬空時的輪速方向，再執行第 7 節並按「開始行駛」。行駛中可用滑桿調整 PID、速度、平滑與出力，放開後在下一幀套用。需要暫停時按「停止馬達」，結束測試時按「結束並釋放資源」關閉鏡頭與引擎。
+第 7 節可切換單、雙前視點。完整公式與症狀對照見[車控調參指南](CONTROL_TUNING.md)。
 
 ## 實車驗收與 DEMO
 
@@ -119,10 +85,7 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 | 路牌誤判、車偏移或頻繁失線 | 分開看辨識框與循線覆疊；增加對應樣本或調整照明、ROI、Canny、基速。每次更動後重跑關聯場景 |
 | 鏡頭讀取或馬達反應異常 | 停車後檢查裝置索引、取像程序與馬達接線，重新完成預覽與抬輪測試 |
 
-- [ ] 小組封包 `Project6_<組別>.zip`。內含小組報告 PDF、實作程式與可開啟的影片連結。記錄全部重現所需模型、設定、檔案路徑與取得方式。
-- [ ] 小組報告依簡報第 53 頁撰寫。列出實驗內容、過程與預期／實際結果、遇到的問題與解法摘要、成果展示（DEMO）、每位成員分工與比例。
-- [ ] 每位組員各交 `Project6_<學號>_<姓名>.pdf`。包含約 150 字心得（實驗目的、遇到的問題與解法、實際結果是否符合預期），以及各組員貢獻度和工作內容。
-- [ ] 上傳前解壓檢查，開啟所有 PDF，確認影片觀看權限及檔名，保留 I 學園上傳紀錄。
+繳交格式與上傳檢查見[工作清單第 6 節](USER_CHECKLIST.md#6-組裝並繳交)。報告要求依簡報第 53 頁。
 
 ## 附件索引
 
@@ -132,6 +95,6 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 | `路標.docx` | 四種路牌圖樣。圖樣排列依序是 stop、rail、pedestrian、blocked |
 | `JetBot_Data_Collection.ipynb` | JetBot 鏡頭預覽、手動拍照與同次採集的存圖 |
 | `YOLO11n_Colab_Training_project6.ipynb` | 資料檢查、訓練、權重保存與 ONNX 匯出 |
-| `yolo11n.zip` | 教材原始部署範例。實作請使用工作分支的 `project6/yolo11n/` |
+| `yolo11n.zip` | 教材原始部署範例。實作入口為 `project6/yolo11n/` |
 
 交付時可用下列欄位追蹤成果：**組別**＿＿、**成員與分工**＿＿、**資料版本**＿＿、**模型 run**＿＿、**Nano 環境與 engine 版本**＿＿、**實測紀錄位置**＿＿、**DEMO／成果影片**＿＿、**上傳日期時間**＿＿。
