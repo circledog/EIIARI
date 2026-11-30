@@ -248,8 +248,9 @@ def summarise(per_seed):
     return out
 
 
-# Command-line training pipeline
-def main():
+# Parser of the command-line options
+def build_parser():
+    """Command-line parser (also used by studio's training page to check its commands)."""
     # Parser that shows the module docstring as help text
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     # Dataset folder
@@ -312,6 +313,14 @@ def main():
     ap.add_argument("--no-pretrained", action="store_true", help="(testing) skip ImageNet weights")
     # Training device
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    # The finished parser
+    return ap
+
+
+# Command-line entry point
+def main():
+    # Command-line parser (kept for error messages)
+    ap = build_parser()
     # Parse the command line
     args = ap.parse_args()
 

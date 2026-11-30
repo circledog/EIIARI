@@ -1,3 +1,252 @@
+# HANDOFF — `studio` 網頁平台與 live_demo 解耦（branch `studio-dev`）
+
+> 這一段是**目前進行中的工作**（2026-11-22 起）。下面「HANDOFF — Project 4 pipeline」以後是 `project4` 先前的紀錄（第一～二十二階段），保留作歷史。
+
+分支：`studio-dev`，從主機的 `project4` 分支（`c7a9067`）開出。sandbox 是 clone mode：主機用 `git fetch sandbox-<name>` 取回。
+
+## 任務目標
+
+依使用者提供的 `TASKS.md`（2026-11-22）：
+
+- **M0**：`project4/live_demo.ipynb` 的推論＋控制和畫面顯示拆成兩個執行緒，網路慢時只讓畫面變慢，不拖累推論和送馬達。
+- **M1**：新資料夾 `studio/`，像 Jupyter 一樣在車上開網頁：密碼登入、任務清單、參數表單、不排隊的影像串流、集中的安全停車、資源管理。
+- **M2**：任務一「車道線跟隨」：把 `project4` 包成網頁（資料集、訓練設定與執行、模型庫與 TRT 轉換、行駛頁）。
+- **M3**：任務二「避障＋點選目標前進」（互動式模仿學習）。
+- **M4**：任務三「目標物搜尋＋3D 地圖」。
+
+## 使用者對 TASKS.md 0.4 的回答（2026-11-22）
+
+| 問題 | 回答 | 影響 |
+|---|---|---|
+| 板子 | **Jetson Nano 4 GB**（Python 3.6.9，HANDOFF 記錄的是對的；「8 GB」是講錯） | 車上一律 Python 3.6、JetPack 4；RAM 預算全部按 4 GB（CPU 與 GPU 共用）重算 |
+| 感測器 | **只有鏡頭**，但要留其他感測器的接口 | `studio/sensors.py` 定義感測器介面，目前只實作相機；里程計／IMU／距離感測器是空的介面。M4 的位姿只能靠視覺 |
+| 訓練在哪裡跑 | **全部在 PC**，車上只做 TRT 轉換 | studio 分成 PC 與車兩種角色：訓練頁只在 PC 開放；車上的模型庫負責上傳與 TRT 轉換 |
+| 網頁範圍 | **只在區網** | 不做 HTTPS；密碼（PBKDF2）＋簽章 cookie＋登入失敗鎖定就夠 |
+
+## 重要決策
+
+- 沿用 `project4` 的規則：車上會 import 的模組保持 Python 3.6 相容；每行有實質內容的程式碼上一行都要有英文註解；程式碼和訊息只寫英文、JSON 只用 ASCII；文件可以寫中文。
+- `project4/` 不搬動，`studio` 以匯入的方式重用它，不複製程式碼。
+- **M0：推論迴圈從 notebook 搬到模組 `project4/drive.py`**（TASKS 原本只說改 notebook）。理由：(1) 才能在沒有 Jupyter 的情況下寫回歸測試；(2) M2 的 studio 行駛頁要用同一個迴圈，不能有兩份。notebook 只剩介面。
+- `DriveLoop` 不認識 ipywidgets，也不輸出中文：停車原因、事件都是英文代碼（`drive.STOP_CODES`），介面自己翻譯。
+- 事件（模型載入、停車、錯誤）也交給顯示執行緒更新介面 → 推論執行緒**完全不寫 widget**（TASKS M0-3 原本允許出錯時寫 `model_info`）。代價：按停車後按鈕變色最多慢一個顯示週期，但馬達是立刻停的。
+- 顯示調整規則：畫一張超過預算（1/目前 FPS）→ FPS ×0.7、JPEG 品質 −10（下限 1 FPS／40）；約 1 秒都在預算一半以內 → +1 FPS、品質 +5（上限 `DISPLAY_FPS`／80）。
+- **斷線容忍時間（`link_timeout`）預設 5 秒**（使用者決定，2026-11-22），範圍 0.3～10 秒，每個任務都有、執行中可以改。解決 TASKS M1-7（0.5 秒停車）和 M0-8（網路卡住照常循線）的衝突。關掉分頁也是等這個時間才停（不另外立刻停，因為 Wi-Fi 不穩也會讓連線斷掉）；要立刻停就按緊急停止。
+- 只有任務行程套用 `link_timeout`；網頁行程只看「最近 0.3 秒內有沒有頁面心跳」來決定要不要轉送心跳（兩邊都套的話時間會加倍，測試時發現並修正）。
+- studio 的介面文字：Python 一律英文（ASCII 規則），頁面上用 `studio/static/i18n.js` 翻成中文；HTML／JS 檔可以直接寫中文。
+- 單一密碼、使用者名稱固定為 `operator`（TASKS 只要求密碼登入）。
+- 任務行程和網頁行程之間用 127.0.0.1 TCP（不是 Unix socket），PC 是 Windows 也能跑；任務行程要回傳啟動時拿到的隨機 token。
+- 任務行程只有在網頁行程要畫面時才壓 JPEG（沒人看就不花 CPU）。
+- `motor_guard.py`：任務行程被 kill 時，馬達驅動晶片會保持最後的速度，所以網頁行程要另外開一個行程直接透過 I2C（Adafruit_MotorHAT，channel 1、2）停馬達，失敗才退回 `jetbot.Robot().stop()`。
+- 車上 studio 跑在 jetbot 的 Jupyter 容器裡（torch／jetbot 只在容器裡）；`STUDIO_HOME=/workspace/.studio` 放在持久化的 volume 上。
+- **停車距離用公尺**（M4 模擬時發現）：這顆廣角往下的相機，畫面下方 40% 只看得到車前約 3 cm，原本「畫面比例 0.12」其實只有 4 cm。`Planner` 加上 `distance`（相機模型換算），navigate／search 的停車距離預設 15 cm、可通行 35 cm，另外任何扇區近於 8 cm 也停車（側前方的障礙）。navigate 因此多了相機參數（視角、高度、傾角）。
+- **停止任務不是緊急停止**：網頁行程停止任務時改送 `halt`（以前送 `estop`，害 navigate 每次停止任務都多存一張「前方有障礙」標註）；緊急停止也只有在**行駛中**按才存成標註。
+- `dummy` 相機改成每秒 30 張（以前每次 `read()` 都是新畫面，navigate／search 的迴圈空轉到 2000 FPS 吃滿一顆 CPU）。
+- M4 不用現成 SLAM：地板鳥瞰視覺里程計（尺度來自相機高度）＋2D 佔據格，3D 在跑完後離線重建（`tasks/search/SPIKE.md`）。地圖檢視器自己用 canvas 畫，不用 three.js（車子的區網可能沒有網路，不能靠 CDN）。
+- `'opencv'` 來源打不開時改成直接報錯（以前會一直回傳 None），和 `'csi'` 一致，notebook 會顯示「未連接鏡頭」。
+
+## 已完成
+
+### M0 相機預覽與推論解耦（2026-11-22）
+
+| ID | 狀態 | 內容 |
+|---|---|---|
+| M0-1 量測 | ✅ 程式完成，⏳ 車上數字待量 | `DriveLoop` 每秒更新：控制 FPS、控制週期 p50／p95（最近 300 步）、讀圖／前處理／推論／控制平均耗時；顯示端：實際／目標 FPS、JPEG 品質、畫一張的時間、每秒跳過幾筆。都顯示在 stats 列，也寫進 CSV（新增 8 欄） |
+| M0-2 `LatestSlot` | ✅ | `project4/latest_slot.py`：`put`／`get`／`wait_newer(seq, timeout)`／`close`，`threading.Condition` |
+| M0-3 拆推論執行緒 | ✅ | `project4/drive.py` 的 `DriveLoop`：讀圖、標車道線、推論、控制、送馬達、寫 CSV、看門狗；結果 `put` 進信箱；不碰任何 widget |
+| M0-4 顯示執行緒 | ✅ | `DisplayWorker`：`wait_newer` → `render(item, quality)`；FPS／JPEG 品質自動調整；也負責把事件顯示到介面 |
+| M0-5 相機非阻塞 | ✅ | `camera.ThreadedReader` 包住 `'csi'`、`'opencv'`；`'folder'` 改成同一張圖回傳同一個物件 |
+| M0-6 暫停／結束 | ✅ | `DriveLoop.pause()/resume()`（benchmark 用）、`close()` 先停馬達再結束執行緒；結束按鈕：推論 → 顯示 → 相機 |
+| M0-7 回歸測試 | ✅ | `tests/test_decoupling.py`、`tests/test_latest_slot.py`、`tests/test_live_demo_nb.py` |
+| M0-8 實機驗證 | ⏳ 需要使用者在車上做 | 見「下一步」 |
+| M0-9 文件 | ✅ | `project4/README.md`：檔案表、`camera.py`、`live_demo` 架構圖與調整規則、測試表、疑難排解 3 條 |
+
+### M1 studio 平台骨架（2026-11-22）
+
+| ID | 狀態 | 內容 |
+|---|---|---|
+| M1-1 骨架 | ✅ | `studio/`；`python3 -m studio`，預設 port 8890；PC 上實際啟動並用 HTTP 走過完整流程 |
+| M1-2 tornado | ✅ | 支援 tornado 5.1+／6.x、Python 3.6（不用 `asyncio.run`／`create_task`）；Python 3.6.15 + tornado 6.1 的 docker 裡測試全過 |
+| M1-3 密碼登入 | ✅ | `set-password`、PBKDF2-SHA256 100k 次＋salt、`config.json` 權限 600、簽章 cookie（HttpOnly）、5 次鎖 60 秒、登出、XSRF |
+| M1-4 任務清單 | ✅ | 掃描 `studio/tasks/`；`drive_check`（ready）、`navigate`／`search`（灰色「開發中」）。`lane_follow` 在 M2 加 |
+| M1-5 參數表單 | ✅ | `params.py` 驗證＋`static/form.js` 依同一份 schema 產生表單；前後端都擋範圍外的值；preset 載入／另存／刪除；⚡ 參數執行中可改 |
+| M1-6 影像串流 | ✅ | 瀏覽器顯示完才回 ack、沒 ack 不送下一張；JPEG 品質依來回時間調整。⏳ 瀏覽器開發者工具限速 3G 的實測還沒做 |
+| M1-7 安全停車 | ✅（motor_guard 未實機測） | 見「測試指令與結果」 |
+| M1-8 工作與資源 | ✅ | 同時只有一個任務；工作佇列（訓練／TRT 轉換用）；CPU／GPU／RAM／硬碟／行程記憶體；配額 |
+| M1-9 開機自動啟動 | ✅ 寫好，⏳ 未在車上試 | `studio/deploy/studio.service`、`install.sh`；容器名稱 `jetbot_jupyter`、`/workspace/EIIARI` 是推測值 |
+| M1-10 測試 | ✅ | `studio/tests/`，28 個 |
+
+### M2 車道線任務（2026-11-22）
+
+| ID | 狀態 | 內容 |
+|---|---|---|
+| M2-1 任務模組 | ✅ | `studio/tasks/lane_follow/`：`runtime.py` 直接用 `project4/drive.py` 的 `DriveLoop`、`control.py`、`camera.py`、`loader.py`；沒有複製 project4 的程式 |
+| M2-2 資料集頁 | ✅ | `/lane/datasets`：兩種格式、張數、縮圖＋標籤、車道線標示前後對照、檢查壞檔（完整解碼，和 `data_loader._readable` 同一種檢查） |
+| M2-3 訓練設定頁 | ✅ | `/lane/training`：`TRAIN_SCHEMA` 對應 `train.py` 現有的選項。TASKS 寫的「一般／柏林噪聲／壓縮失真最多疊 2 種」是舊版；`train.py` 現在是單一 `--augment`（7 種方法最多疊 2 種），表單照現在的 `train.py` |
+| M2-4 訓練執行 | ✅ | 背景工作；loss 曲線、進度、剩餘時間、取消；GPU 記憶體不足 → batch 減半重試（最多 3 次）；關掉瀏覽器不影響（工作屬於網頁行程，進度存在 `job.json`）。網頁伺服器重開時正在跑的訓練會標成「中斷」 |
+| M2-5 模型庫 | ✅ | `/lane/models`：列表、`.json` 內容、比較兩個、刪除、上傳、下載、車上轉 TensorRT（`convert_trt.py` 背景工作，`needs_device_free`）。⏳ 車上的實際轉換還沒透過網頁跑過 |
+| M2-6 行駛頁 | ✅（⏳ 實車） | 選模型 → sanity → 即時畫面、`live_demo` 的所有控制選項、開始／停止、錄 CSV（先查配額）、推論速度比較。⏳ M0-8 的網路干擾實車測試 |
+| M2-7 文件 | ✅ | `project4/README.md`「live_demo.ipynb 和 studio 網頁的差別」、`studio/README.md` |
+
+### M3 避障＋點選目標前進（2026-11-22）
+
+| ID | 狀態 | 內容 |
+|---|---|---|
+| M3-1 spike | ✅ PC 部分，⏳ Nano 數字 | `tasks/navigate/SPIKE.md`、`spike.py`。決定：**預設用地板顏色比對（不用模型）**；深度模型要等 Nano 上 ≥ 8 FPS 再接。Depth Anything V2 沒量：連 huggingface.co 需要網路核准 |
+| M3-2 空地估計 | ✅（合成圖） | `freespace.py`：HSV 直方圖反投影、N 個扇區的可通行距離、白膠帶算地板、半透明色塊疊圖。合成圖「前方有障礙」20/20；⏳ 20 張真實照片 |
+| M3-3 點選與追蹤 | ✅ | 頁面依圖片實際顯示大小換算座標（object-fit contain 的留白也算進去）；`tracker.py`：三種尺度的模板比對＋「比第二名高 0.1 以上才算」＋只在強匹配時更新模板；追丟（連續 5 幀）就停車。合成全景轉 30°（112 px）仍追到 |
+| M3-4 規劃 | ✅（⏳ 架高／實地） | `planner.py`：目標扇區／最近空扇區；正前方 < `stop_distance` 一律停車；輸出目標點直接給 `control.py` |
+| M3-5 標註收集 | ✅ | `dataset.py`：點選＝`xy_*.jpg`（`data_loader.XYDataset` 讀得到）、緊急停止＝`blocked/`、正常行駛＝`free/`（每秒最多 1 張）、`labels.jsonl`、配額；zip 下載 API |
+| M3-6 微調 | ✅ 流程（改成在 PC 上訓練） | 使用者決定訓練只在 PC：zip 下載 → PC 訓練頁 → TRT → 任務頁載入、切學習版。學習版保留停車規則。⏳「保留的 20% 標註上誤差下降」要有真實標註才能驗證 |
+| M3-7 測試與文件 | ✅ | `studio/tests/test_navigate.py`（9 個）、`studio/README.md` |
+
+### M4 目標物搜尋＋3D 地圖（2026-11-22）
+
+| ID | 狀態 | 內容 |
+|---|---|---|
+| M4-1 spike | ✅ 合成場景，⏳ 實車 | `tasks/search/SPIKE.md`：選 (a) 地板鳥瞰視覺里程計＋(c) 跑完後重建，不用 (b) 現成 SLAM。合成 5 m 方形回到起點 3 cm／1.3°。⏳ 實車繞 5 m 方形 |
+| M4-2 目標物登錄 | ✅ | 上傳 1~10 張；ORB 特徵數、「難辨識」警告、照片之間互相檢查；`~/.studio/targets/<名稱>/` |
+| M4-3 偵測 | ✅（合成） | 顏色篩（直方圖反投影比例，和背景多寡無關）→ ORB＋比例測試＋RANSAC homography、外框要凸；連續 K 幀才算找到。3 個目標 × 30＋30 張：召回 84/90（93%）、誤報 0/90。第一版用整張圖的直方圖相關性，目標物只佔畫面 1/4 時會被背景蓋過（30 張漏掉 8 張）→ 改成反投影 |
+| M4-4 定位與 2D 地圖 | ✅ | `odometry.py`、`grid_map.py`（log-odds；同一幀裡被打到的格子不會被旁邊的射線標成空地，測試時發現）；任務頁畫面右上角小地圖 |
+| M4-5 探索 | ✅（模擬） | `explore.py`（前沿、原地轉向）＋M3 規劃器＋卡住偵測。模擬 3 m × 3 m：5/5 找到、0 碰撞（見 SPIKE.md 的修正過程）。⏳ 實車 |
+| M4-6 3D 重建 | ✅ | `reconstruct.py`（背景工作）：地板點＋三角化點、體素合併、點數上限、`.ply`＋`cloud.json`；基線 < 5 cm 的關鍵幀對不三角化。合成場景點都在地板上（p95 < 1 mm） |
+| M4-7 地圖檢視器 | ✅ | `/search/map/<id>`：2D 地圖（路線、起點、目標物）、3D 點雲（canvas，拖曳／滾輪／雙指）、點目標物看照片、下載 `.ply`／軌跡 CSV |
+| M4-8 測試與文件 | ✅ | `test_search.py`（9）、`test_explore_sim.py`（1）、`studio/README.md`、SPIKE.md |
+| 相機校正 | ✅ 工具 | `tasks/search/calibrate.py`（棋盤格 → 魚眼 K、D）。JetBot 的 IMX219-160 是魚眼，實車定位前要先校正 |
+
+### 全部頁面的瀏覽器檢查（2026-11-22）
+
+`studio/tests/test_pages_browser.py` ＋ `tests/browser/pages.js`：用 jsdom 對真的 studio 伺服器打開 8 個頁面、執行頁面的 JavaScript（fetch、WebSocket），四個任務都按啟動／停止。第一次跑就找到兩個 bug：行駛頁的模型清單在「執行中」狀態還沒到時就去拿、之後不再拿（清單永遠空的）；`dummy` 相機讓迴圈空轉。修正後 8 頁 0 個 JS 錯誤。
+
+### 除錯／優化／重構（2026-11-23）
+
+用 pyflakes、vulture 掃過，再逐一讀安全相關的程式（runner、runlink、stream、jobs、drive），每個修正都有測試。
+
+**Bug**
+| 問題 | 後果 | 修正 |
+|---|---|---|
+| `train.py` 的 `main()` 用到不存在的 `ap`（抽出 `build_parser()` 時留下的） | `--base` 配多個 `--seeds` 時 NameError，看不到原本的錯誤訊息 | `ap = build_parser()` |
+| 任務行程死掉時，網頁端在 IOLoop 上用阻塞的 `subprocess.run` 跑 motor_guard（timeout 20 秒） | 這段時間所有頁面、WebSocket、緊急停止全部卡住 | 改在 executor 跑；跑完才釋放裝置（`RunnerLink.guarding`），也會關掉連線、讓等待中的指令立刻回錯誤（原本要等 60 秒逾時） |
+| 「停止任務」時任務行程卡死、被 SIGKILL | 沒跑 motor_guard，馬達可能維持最後的速度 | 被 kill 時也跑 motor_guard，事件 `runner_killed` |
+| 任務行程的 `send()` 遇到 JSON 編不了的值會丟 `TypeError` | 遙測或畫面執行緒直接死掉，頁面不再更新（沒有錯誤訊息） | 換成 `repr` 後照送，並發 `error` 事件 |
+| 任務行程收到格式錯誤的訊息（`ValueError`） | 沒有走「網頁端斷線」的處理 | 一樣先停車再結束；結束清理每一步各自 try，一步失敗不會跳過後面（例如關相機失敗就沒停馬達） |
+| 任務頁的心跳、指令用 0.5 秒才更新一次的 `self.link` | 任務剛啟動的 0.5 秒內心跳被丟掉，馬上按開車會被拒（`link_down`） | 每個訊息都重新查目前的任務 |
+| `DriveLoop.pause()`（benchmark）之後的第一個週期包含整段暫停 | 控制週期 p95 被灌大 | 暫停時重設 |
+| `DriveLoop` 換模型時 sanity 檢查或暖機丟例外 | 只看到 `loop_error`，沒有 `model_failed` | 一起包進 try |
+| 縮圖 API 給不存在的 split | HTTP 500 | 400 |
+
+**效能**（車上控制迴圈裡的週期性卡頓；PC 數字，Nano 大約慢 10 倍）
+| 問題 | 修正 |
+|---|---|
+| 搜尋任務每 5 秒在控制迴圈裡重寫整個 `keyframes.json`（2000 個關鍵幀時 PC 3 ms，越跑越久） | 每個關鍵幀即時附加一行到 `keyframes.jsonl`，`keyframes.json` 只在結束時寫；3D 重建在任務行程當掉時改讀 `.jsonl`（最後半行跳過） |
+| 地圖的 `image()` 每次把整條軌跡逐段畫（每幀加一點），而畫面每一幀都會畫小地圖 → 越跑越慢 | 軌跡只在換格子時記一點，用一次 `cv2.polylines` 畫 |
+| `GridMap.update` 逐格 Python 迴圈 | 改成 numpy 向量化，結果和舊版逐格完全相同（600 個隨機位姿 × 3 種相機，差 0.0），快約 2 倍 |
+| `quota_ok()` 快取過期時把**所有**配額類別的資料夾都掃一遍，而避障的標註、搜尋的關鍵幀是在控制迴圈裡呼叫它 | 只算要問的那一類；第一次同步算，之後在背景執行緒重算、先用舊值，接受的寫入量先加進快取 |
+
+**重構**
+- `studio/camloop.py`：`CameraLoopRuntime`。避障和搜尋原本各有一份幾乎一樣的鏡頭迴圈、鏡頭卡住停車、看門狗、停車、每秒統計，現在共用；兩個任務只剩 `step(frame)` 和自己的狀態。新測試 `test_camloop.py` 直接測三種安全停車。
+- 刪掉沒用到的 import、`GridMap.ray`／`ray_cells`。
+
+驗證：studio PC 66 OK、Python 3.6 docker 66 OK (skipped=2)、project4 30 OK；探索模擬結果和改之前一模一樣（5/5、同樣的秒數）。
+
+**看過但沒改的**：tornado 的逾時用 `time.time()` 當絕對時間，懷疑是 bug，但 tornado 6.1／6.6 的 `IOLoop.time()` 就是 `time.time()`，兩版都實測過逾時正常。project4 的 `test_data_loader` 在 3.6 image 裡失敗：查到是 image 裡 Pillow 8.4 和 OpenCV 4.5.5 解 JPEG 的結果不同（同一張圖差到 10 個灰階），車道線標示的門檻把差異放大；PC 上兩者完全相同。車上不受影響：sanity 檢查用 PNG，車上的畫面直接來自相機、沒有 JPEG。
+
+## 未完成
+
+- M0-8：Nano 實機驗證（限速／干擾 Wi-Fi 開車，看控制週期 p95 有沒有變）。M0-1 在 Nano 上的實際數字也還沒有。
+- M2 需要車上驗證：上傳模型 → 網頁上轉 TensorRT → 行駛頁載入 TRT 模型開車；看控制週期 p95。
+- M1 需要車上驗證：在 Jupyter 容器裡啟動 studio、`drive_check` 架高測試馬達方向、`motor_guard`（kill 任務行程時馬達有沒有停）、systemd 開機啟動、瀏覽器限速 3G 看畫面延遲。
+- M3 需要車上：spike 數字、20 張真實照片的障礙判斷、架高與實地繞箱子、收集標註後訓練學習版並比較。
+- M4 需要車上：相機校正、量相機高度／傾角、實車繞 5 m 方形看里程計誤差、3 m × 3 m 場地搜尋 5 次、實際照片的偵測召回率。
+- 沒有用真正的瀏覽器（Chrome／手機）看過版面，只有 jsdom（不排版、不解碼圖片）。
+
+## 測試指令與結果
+
+```bash
+# Python 環境（sandbox）：scratchpad/venv，Python 3.12，torch 2.15（CPU 執行），tornado 6.6
+cd project4 && python -m unittest discover -s tests
+# → Ran 17 tests, OK（開工前的基準）
+# → M0 之後：Ran 30 tests, OK（約 55 秒）
+
+# M0-7 解耦測試（假相機 30 FPS、假模型 5 ms、torch 單執行緒）
+python -m unittest tests.test_decoupling -v
+# → 控制週期 p95：顯示正常 36~39 ms，顯示每張慢 0.5 秒 37~40 ms（4 次都 < 10%）
+#   顯示：60 張 → 8 張（1.8 FPS），JPEG 品質 80 → 40，每秒跳過約 28 筆，記憶體成長 < 1 MB
+#   close()：兩個執行緒 1 秒內結束、馬達 0；看門狗／相機卡住都會停車
+#   ThreadedReader.read()：200 次最慢 < 1 ms（grab 每次阻塞 50 ms）
+
+# live_demo.ipynb 無頭執行（nbclient，假畫面、假馬達、常數輸出的 ResNet-18，CPU）
+python -m unittest tests.test_live_demo_nb -v
+# → 載入 → 開車（按鈕「停止」、左馬達 0.21）→ 控制週期 p95 84.6 ms → 顯示慢 0.5 秒後 80.8 ms、
+#   顯示 1.8 FPS、JPEG 40、仍在行駛 → 停車（按鈕變回「開始行駛」、顯示「手動停止」）→
+#   結束：0.52 秒、沒有執行緒殘留、馬達 0
+
+# M1：studio 測試（PC，Python 3.12 + tornado 6.6；任務行程用假畫面、假馬達）
+cd studio/tests && python -m unittest discover -s .
+# → Ran 28 tests, OK（約 25 秒）
+#   [safety] 斷線（link_timeout 0.3、hold_time 1.0）→ 0.55 秒停車（改之前是 2 倍時間，見重要決策）
+#   [safety] 緊急停止 → 0.05 秒
+#   [safety] 網頁端連線關掉 → 任務行程 0.15~0.65 秒內停車並結束（exit code 2）
+#   [safety] 任務行程 SIGKILL → 0.25 秒內執行 motor_guard，裝置釋放
+#   串流：不回 ack 1.5 秒內沒有第二張；回 ack 後收到最新一張（跳過中間的）
+#   第二個任務被拒絕（409，訊息有任務名稱）；網頁行程沒有 import torch／cv2／numpy
+# 同一組測試在 docker（Python 3.6.15、tornado 6.1、torch 1.10.2 CPU）→ Ran 28 tests, OK
+# project4 的 M0 測試在同一個 docker → test_decoupling + test_latest_slot 12 個 OK
+#   （test_data_loader 在 3.6 image 裡失敗，但原本的 c7a9067 也一樣失敗：image 的套件版本太舊，和這次修改無關）
+#   3.6 上 tracemalloc 看到 13 MB「成長」→ 是還沒被 GC 回收的循環垃圾，gc.collect() 後只剩 0.6 MB；測試改成量之前先 gc.collect()
+
+# 手動走一次（PC）：set-password → python -m studio --camera dummy → 登入 → 範圍外參數 400 →
+#   啟動 drive_check 3.5 秒 → 第二次啟動 409 → 停止 → 任務頁 200
+
+# M2：studio/tests/test_lane.py（PC）→ 10 個 OK；整個 studio → Ran 38 tests, OK；project4 → 30 OK
+#   真的 train.py（tiny 資料集、1 epoch、--no-pretrained）透過 job 佇列跑完，進度解析到 epoch 1
+#   行駛（CPU、ResNet-18、torch 1 執行緒、假畫面）：控制 16.5 FPS、週期 p50 58~66 / p95 74~75 ms、推論 56 ms
+# studio 在 Python 3.6 docker → Ran 38, OK (skipped=1：image 沒有 torch_pruning，訓練只在 PC 跑)
+# 真實資料手動檢查（PC，folder 相機輪播 splits/test，models 用主機的兩個 aug2 模型）：
+#   資料集 dataset_xy 200 張（壞檔 0）、splits 277/60/61；兩個模型載入後 sanity 都通過（8 張，差 0.000 px）；
+#   畫面 meta 有預測值。開車後很快自己停：folder 相機每秒只有 2 張，0.5 秒的相機逾時正確觸發
+
+# M3：studio/tests/test_navigate.py → 9 個 OK；整個 studio → Ran 47 tests, OK（PC）；Python 3.6 docker → 47 OK (skipped=1)
+#   [navigate] 合成圖「前方有障礙」20/20
+#   追蹤器第一版在無關畫面上分數 0.64~0.8 還一直升（模板被更新成錯的東西）→ 加上唯一性條件、只在強匹配時更新模板
+# spike（python -m studio.tasks.navigate.spike）：PC 地板比對 0.33~0.89 ms、追蹤 1.2~2.9 ms（224~320）
+
+# M4：test_search.py 9 個、test_explore_sim.py 1 個 OK
+#   [search] 里程計 5 m 方形：3.0 cm、1.3°、0 次失敗；偵測召回 84/90、誤報 0/90；重建點 |z| p95 < 1 mm
+#   [explore-sim] 5/5 找到（31~149 s）、0 碰撞
+# 瀏覽器：test_pages_browser.py → 8 頁 0 個 JS 錯誤（需要 node + npm install jsdom）
+# 最後一次全部（PC）：studio Ran 58 tests OK（約 2 分鐘）、project4 30 OK
+# Python 3.6 docker：studio 58 OK (skipped=2：image 裡沒有 torch_pruning、node)
+
+# 除錯／優化／重構之後（2026-11-23）
+# studio（PC）→ Ran 66 tests, OK；Python 3.6 docker → Ran 66, OK (skipped=2)；project4（PC）→ 30 OK
+#   [safety] 斷線 0.60 s、緊急停止 0.05 s、SIGKILL → motor_guard 0.25 s、網頁端斷線 → 任務行程 0.55 s 結束
+#   [explore-sim] 5/5（31~149 s）、0 碰撞（和改之前相同）
+# pyflakes：只剩刻意的 import（noqa）
+
+# 其他檢查
+vermin --no-tips -t=3.6- latest_slot.py drive.py camera.py   # → Minimum 3.3 ✅；notebook 的 code cell 也是 3.2 ✅
+# 註解規則檢查（scratchpad/check_comments.py，AST 找每個 statement 上一行是不是註解）→ 新檔 0 個問題
+```
+
+**找到的測試環境問題**：PC 上 torch 預設用 12 個執行緒，小 tensor 的前處理反而抖動（控制週期 p95 58 ms，單執行緒 39 ms），和顯示無關。測試裡固定 `torch.set_num_threads(1)`；Nano（4 核）上要不要設，等 M0-1 的實際數字再決定（README 疑難排解有寫）。
+
+## 下一步
+
+1. **（使用者，車上）M0-8**：把 `project4/*.py`、`live_demo.ipynb` 同步到 Nano，照常開 `live_demo`，開車時：
+   - 正常 Wi-Fi 跑 1 分鐘，記下 stats 列的「控制週期 p50 / p95」和各段耗時；
+   - 用手機熱點／離遠一點／瀏覽器開發者工具限速，再跑 1 分鐘，看 p95 有沒有變、畫面有沒有降 FPS／JPEG、看門狗會不會誤停；
+   - 兩次都按「錄製 CSV」，把 CSV 傳回來就能畫圖。
+2. **（使用者，車上）M1**：照 `studio/README.md`「車上」一節啟動，打開 `http://<車子 IP>:8890`，跑「相機與馬達檢查」（架高），確認畫面和馬達方向；在任務頁按住前進時把分頁關掉，看 5 秒後有沒有停。
+3. **（使用者，車上）M2**：模型庫上傳 `.pth`＋`.json` → 轉 TensorRT → 行駛頁載入、架高測試、跑道上開；看 stats 的控制週期 p95，和 `live_demo` 比較。
+4. **（使用者，車上）M3**：`python3 -m studio.tasks.navigate.spike` 的數字貼回來；「避障＋點選目標」架高測試、地上放箱子試繞路／停車；拍 20 張有／沒有障礙的照片。
+5. **（使用者，車上）M4**：拍棋盤格校正相機 → 量相機高度／傾角填進參數 → 地上貼一個 5 m 的方形繞一圈看「位置」回到多少 → 3 m × 3 m 場地放箱子和目標物搜尋 5 次。
+6. 用真的瀏覽器（電腦和手機）看一次每一頁的版面。
+7. Depth Anything V2：要量的話需要核准 huggingface.co 的網路存取（sandbox 目前被擋），或在別的電腦匯出 ONNX 帶到車上用 `spike.py --depth-onnx` 量。
+   - 3.6 測試環境：本機 Docker image `studio-py36`（Python 3.6.15、tornado 6.1、torch 1.10.2 CPU、opencv 4.5.5），Dockerfile 在 scratchpad/py36（sandbox 重開就沒了，要重建）。
+
+---
+
 # HANDOFF — Project 4 pipeline (branch `feat/pipeline`)
 
 Worktree: `/home/user/projects/EIIARI-pipeline`（從 `main` 開出）。所有程式在 `project4/`。
