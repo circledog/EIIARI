@@ -1,0 +1,34 @@
+# Project 6 程式地圖
+
+依工作選下表的入口。若已知道函式名稱，直接查 [FUNCTION_MAP.md](FUNCTION_MAP.md)。Notebook 以節次和 cell ID 定位，公式與實車驗收見 [README.md](README.md)。
+
+| 工作 | 先讀 | 接著查 |
+| --- | --- | --- |
+| 採集影像 | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) 第 1–3 節 | USB 用 OpenCV、CSI 用 JetBot Camera。採集器寫入 `dataset/`，在電腦手動標註與切分 |
+| 檢查標註與打包 | [prepare_dataset.py](prepare_dataset.py) | [classes.txt](classes.txt) 定義模型 ID，輸出 `road_signs.zip` |
+| 讀取 ZIP 或改資料增強 | [Colab Notebook](YOLO11n_Colab_Training_project6.ipynb) 第 2–4 節 | 工作區解壓、驗證、生成 train 副本與 `data.yaml` |
+| 調整訓練、接續或更改 Drive 輸出 | [Colab Notebook](YOLO11n_Colab_Training_project6.ipynb) 第 2、6–9 節 | `RUN_NAME`、`RESUME`、`augmentation.json`、`best.pt`／`best.onnx` |
+| 建立 TensorRT 引擎或單張推論 | [USER_CHECKLIST.md](USER_CHECKLIST.md) 第 4 節、[trt_yolo11.py](yolo11n/trt_yolo11.py) | [utils/yolo.py](yolo11n/utils/yolo.py) 處理 TensorRT 綁定、前處理和解碼。 [yolo/](yolo11n/yolo/) 有選用的轉換 CLI |
+| 更改車道線、目標點或路牌動作 | [車控 Notebook](yolo11n/project6.ipynb) 第 4–7 節 | [control.py](yolo11n/control.py) 只負責轉向與輪速，[yolo_classes.py](yolo11n/utils/yolo_classes.py) 定義 ID 映射 |
+| 處理鏡頭、預覽與清理 | [車控 Notebook](yolo11n/project6.ipynb) 第 2–3、6、8–9 節 | [visualization.py](yolo11n/utils/visualization.py) 畫框。 [camera.py](yolo11n/utils/camera.py) 與 [display.py](yolo11n/utils/display.py) 供推論 CLI 使用 |
+
+## 資料流
+
+```text
+JetBot 拍照 → LabelImg → prepare_dataset.py → road_signs.zip
+  → Colab 驗證與訓練增強 → best.pt → best.onnx → Nano TensorRT engine
+
+Nano 相機 BGR → TensorRT 路牌框／車控類別 ID ───────┐
+             → 雙線 → 目標點 → SteeringController ├→ apply_signs → robot.set_motors
+                                                   ┘
+```
+
+模型 ID 順序是 stop、pedestrian、rail、blocked。車控 ID 對調 pedestrian 與 rail，由 `CONTROL_CLASS_MAP` 在解碼時處理。相機原圖、640×480 循線座標和 320×320 TensorRT 輸入是三種不同座標空間。輪速計算接收的是正規化目標點。
+
+## 從 Project 4 附件沿用的程式
+
+- `control.py` 已逐位元確認與 `project4.zip` 內的版本相同。附件的 `live_demo.ipynb` 建立控制器，`drive.py` 呼叫 `update()`。Project 6 改由雙線提供目標並在自己的行駛迴圈套用路牌規則。
+- Colab 第 4 節的 `project4_motion_kernel` 改寫自附件 `augmentation.py` 的 `motion_kernel`，以 OpenCV 陣列直接處理影像。旋轉仍用同一仿射矩陣投影 YOLO 框的四個角；附件的旋轉只處理單一回歸點。舊 run 的設定缺少 `motion_kernel` 欄位時，接續使用原本的旋轉線核。
+- 附件的 PyTorch 模型、資料載入器及 `drive.py` 搭配目標點回歸。Project 6 的入口是 YOLO 偵測及 JetBot Notebook。
+
+改動入口、資料路徑或函式名稱時，同步更新兩份地圖的對應列。
