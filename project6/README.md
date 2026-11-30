@@ -58,7 +58,19 @@
   --saveEngine=best_nano.engine --fp16 --workspace=256 --verbose
 ```
 
-開啟 `yolo11n/project6.ipynb`，執行第 1–6 節完成引擎載入、選用單張圖測試與鏡頭預覽。辨識信心門檻預設 0.30。循線將影像轉為 640×480，依序處理灰階、模糊、Canny、ROI 和 Hough，再從左右平均線求車道中心。以預覽確認路牌框、綠色車道線、藍色中心點和修正方向。筆記本基速 0.30、轉向增益 0.20、輪速上限 0.50，依實車記錄調整值。
+開啟 `yolo11n/project6.ipynb`，執行第 1–6 節完成引擎載入、選用單張圖測試與鏡頭預覽。辨識信心門檻預設 0.30。循線將影像轉為 640×480，依序處理灰階、模糊、Canny、ROI 和 Hough，再從左右平均線求車道中心。以預覽確認路牌框、綠色車道線、藍色中心點和修正方向。控制器以 `control.py` 的 teammate 公式計算轉向角，再以低通濾波、PID 和輪速變化率上限輸出左右輪指令。預設巡航上限 0.20，單輪指令上限 0.40。首幀從零開始緩升，預覽可查看原始轉向角。
+
+#### 車控公式
+
+在工作影像高度 80% 取雙線中點 $x_c$。將目標轉為 $x=2x_c/640-1$、$y=2(0.8)-1=0.6$，以 $v=(y+1)/2$ 得到原始轉向角
+
+$$
+\theta_{raw}=\operatorname{atan2}(x,\max(0.08,2(0.95-v))).
+$$
+
+濾波角為 $\theta_t=\theta_{t-1}+0.35(\theta_{raw}-\theta_{t-1})$。轉向量為 $s=0.18\theta_t+0.008(\theta_t-\theta_{t-1})/\Delta t$，預設積分及偏置皆為零。基速為 $b=\operatorname{clip}(0.20[1-0.65\min(1,|\theta_t|/(\pi/2))],0.10,0.20)$。左右輪目標分別是 $\operatorname{clip}(b+s,0,0.40)$ 和 $\operatorname{clip}(b-s,0,0.40)$，每秒的出力變化上限為 0.6。
+
+`control.py` 取自提供的部署附件。Project 4 Notebook 文件中的模型輸出為正規化目標點，而 Project 6 由雙線計算目標點並由 YOLO 處理路牌。附件的 `drive.py` 使用另一套 PyTorch 模型載入、相機和顯示工具，Project 6 的行駛迴圈在本 Notebook 內呼叫控制器。
 
 ### 4. 實車試跑
 
