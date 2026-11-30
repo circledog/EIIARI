@@ -20,3 +20,4 @@
 | 路牌優先序、冷卻和停車 | 車控 Notebook `project6-10`／`-14` | `reset_actions()` 初始化狀態；`getNearest(...)` 依門檻、冷卻、封閉優先與框寬選類；`apply_signs(...)` 套用減速／停車。行駛格檢查影格時效，再呼叫 `robot.set_motors()` |
 | 車控相機與收尾 | 車控 Notebook `project6-06`／`-16`／`-18` | 頂層程式建立 USB／CSI 相機，停止馬達，停止預覽執行緒並釋放相機和引擎 |
 | 行駛預覽卡頓、跳幀與停止 | [preview.py](yolo11n/utils/preview.py)、[latest_slot.py](yolo11n/utils/latest_slot.py)、車控 Notebook `project6-12`／`-14` | `PreviewWorker.publish(item)` 覆寫等待顯示的快照；`_run()` 限速取最新幀並呼叫 `render_driving_preview(item)`，在背景畫框、編碼及更新 Widget；`stop(timeout)` 有界等待 |
+| 行駛中調參、開始與停止 | 車控 Notebook `project6-14`、[drive_session.py](yolo11n/utils/drive_session.py) | `apply_controls()` 更新參數快照；`drive_frames(session)` 每幀套用；`DriveSession.start()` 啟動背景執行緒，`set_motors()` 與 `stop()` 共用鎖以阻擋停止後的輪速寫入 |

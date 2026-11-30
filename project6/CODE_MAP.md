@@ -27,6 +27,8 @@ Nano 相機 BGR → TensorRT 路牌框／車控類別 ID ───────�
 
 ## 從 Project 4 附件沿用的程式
 
+- 第 7 節沿用 `live_demo.ipynb` 的參數滑桿及 `observe()` 方式。[drive_session.py](yolo11n/utils/drive_session.py) 負責背景行駛、停止訊號和馬達寫入保護。
+
 - `control.py` 已逐位元確認與 `project4.zip` 內的版本相同。附件的 `live_demo.ipynb` 建立控制器，`drive.py` 呼叫 `update()`。Project 6 改由雙線提供目標並在自己的行駛迴圈套用路牌規則。
 - Colab 第 4 節的 `project4_motion_kernel` 改寫自附件 `augmentation.py` 的 `motion_kernel`，以 OpenCV 陣列直接處理影像。旋轉仍用同一仿射矩陣投影 YOLO 框的四個角；附件的旋轉只處理單一回歸點。舊 run 的設定缺少 `motion_kernel` 欄位時，接續使用原本的旋轉線核。
 - 附件 `preprocessing.py` 的 `lane_mask()` 已接入車控 Notebook 第 4 節的 `project4_tape` 模式。Project 4 用遮罩標出膠帶後交給模型預測目標點，Project 6 對遮罩取邊緣，再以 Hough 分出左右線並求中點。預設 `gray` 模式保留原灰階流程。
