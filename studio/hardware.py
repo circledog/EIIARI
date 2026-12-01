@@ -5,7 +5,7 @@
 * ``open_sensors(settings)``: a ``SensorHub`` with the camera; other sensors
   only have their interface for now (see ``studio/sensors.py``).
 
-Imported only in runner processes (the camera code loads torch).
+Imported only in runner processes.
 
 Python 3.6 compatible (runs on the Jetson Nano).
 """

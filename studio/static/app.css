@@ -45,3 +45,9 @@ button:disabled { opacity: .5; cursor: default; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 td, th { border-bottom: 1px solid #eee; padding: 4px 6px; text-align: left; }
 pre { white-space: pre-wrap; word-break: break-all; }
+
+.p6-empty { display: grid; min-height: 12rem; place-items: center; color: #666; }
+.p6-photo-box { position: relative; width: fit-content; max-width: 100%; line-height: 0; }
+.p6-photo-box img { display: block; max-width: 100%; max-height: 65vh; cursor: crosshair; }
+.p6-point { position: absolute; width: 16px; height: 16px; border: 2px solid white;
+  border-radius: 50%; background: #ff812d; transform: translate(-50%, -50%); pointer-events: none; }

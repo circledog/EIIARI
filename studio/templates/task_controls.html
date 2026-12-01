@@ -1,0 +1,9 @@
+    <div class="row">
+      {% if startable %}
+      <button id="start" class="primary">啟動任務</button>
+      <button id="stop">停止任務</button>
+      {% else %}
+      <span class="badge warn t">{{ reason }}</span>
+      {% end %}
+      <span id="link" class="badge">頁面連線中…</span>
+    </div>

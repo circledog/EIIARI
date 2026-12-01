@@ -1,6 +1,6 @@
 <div class="row">
   <a href="/lane/datasets">資料集</a> ·
-  <a href="/lane/training">訓練（電腦）</a> ·
+  {% if handler.studio.role == "pc" %}<a href="/lane/training">訓練（電腦）</a> ·{% end %}
   <a href="/lane/models">模型庫與 TensorRT 轉換</a>
 </div>
 <div class="row">

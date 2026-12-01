@@ -5,7 +5,7 @@
 | 工作 | 先讀 | 接著查 |
 | --- | --- | --- |
 | 採集影像 | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) 第 1–3 節 | USB 用 OpenCV、CSI 用 JetBot Camera。採集器寫入 `dataset/`，在電腦手動標註與切分 |
-| CSI 獨立拍照 | [JetBot_Photo_UI.ipynb](JetBot_Photo_UI.ipynb) | 拍照／停止，輸出 `photos/` |
+| CSI 獨立拍照 | [JetBot_Photo_UI.ipynb](JetBot_Photo_UI.ipynb) | 定格／選用標點，輸出 `photos/{with_target,without_target}/` |
 | 檢查標註與打包 | [prepare_dataset.py](prepare_dataset.py) | [classes.txt](classes.txt) 定義模型 ID，輸出 `road_signs.zip` |
 | 讀取 ZIP 或改資料增強 | [Colab Notebook](YOLO11n_Colab_Training_project6.ipynb) 第 2–4 節 | 工作區解壓、驗證、生成 train 副本與 `data.yaml` |
 | 調整訓練、接續或更改 Drive 輸出 | [Colab Notebook](YOLO11n_Colab_Training_project6.ipynb) 第 2、6–9 節 | `RUN_NAME`、`RESUME`、`augmentation.json`、`best.pt`／`best.onnx` |

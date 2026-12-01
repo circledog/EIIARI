@@ -288,7 +288,12 @@ class Runner(object):
         # Server settings plus role
         settings = start.get("settings") or {}
         # Motors (fake on a PC)
-        self.robot, robot_info = hardware.open_robot()
+        if "motors" in task["devices"]:
+            # Only motor tasks open the hardware controller.
+            self.robot, robot_info = hardware.open_robot()
+        else:
+            # A camera-only task can share the runtime interface without a motor driver.
+            self.robot, robot_info = hardware.FakeRobot(), {"kind": "unused", "error": None}
         # Camera and other sensors
         self.sensors = hardware.open_sensors(settings)
         # Context for the runtime

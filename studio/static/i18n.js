@@ -21,6 +21,17 @@ var T = {
   "Hold time (s)": "按住有效時間（秒）",
   "Motors stop when no drive command arrived for this long (release the button = stop).": "超過這麼久沒收到行駛指令就停馬達（放開按鈕＝停車）。",
   "Draw motor values on the picture": "在畫面上顯示馬達值",
+  // Project 6
+  "Project 6 photo collection": "Project 6 拍照採集",
+  "Capture a photo and optionally mark a target point.": "定格照片、選用標點與打包資料集。",
+  "Project 6 road signs and lane following": "Project 6 路牌辨識與循線",
+  "Preview road signs and tune lane following with one or two lookahead points.": "預覽路牌辨識，切換單／雙前視點並即時調參。",
+  "Lookahead mode": "循線方式", "Single lookahead": "原版單前視點", "Dual lookahead": "雙前視點",
+  "Lane input": "車道線輸入", "Grayscale": "灰階", "Bright tape": "亮色膠帶",
+  "Sign confidence threshold": "路牌信心門檻",
+  "Dataset is empty": "資料集是空的，先拍照並儲存。",
+  "Not enough space to package the dataset": "磁碟空間不足，無法打包資料集。",
+  "A dataset is already being packaged": "正在打包資料集，請稍候。",
   // navigate / search
   "Avoid obstacles and drive to a clicked target": "避障＋點選目標前進",
   "Click a point in the picture; the robot drives there and avoids obstacles. Every click and emergency stop becomes a training label (interactive imitation learning).": "在畫面上點一個點，車子會避開障礙開過去。每次點選和緊急停止都會存成訓練標註（互動式模仿學習）。",

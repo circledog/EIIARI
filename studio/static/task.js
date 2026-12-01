@@ -99,7 +99,15 @@
       // Promise resolved by the reply
       return new Promise(function (resolve) {
         // Store it
-        self.waiting[id] = resolve;
+        if (!self.ws || self.ws.readyState !== 1) {
+          resolve({ ok: false, error: "頁面尚未連線" });
+          return;
+        }
+        var timeout = setTimeout(function () {
+          delete self.waiting[id];
+          resolve({ ok: false, error: "操作逾時，請重試" });
+        }, 65000);
+        self.waiting[id] = function (reply) { clearTimeout(timeout); resolve(reply); };
         // Send the command
         self.send({ type: "command", id: id, name: name, args: args || {} });
       });
@@ -117,6 +125,11 @@
     ws.onclose = function () {
       // Badge
       $("link").textContent = "頁面斷線，重新連線中…"; $("link").className = "badge bad";
+      Object.keys(control.waiting).forEach(function (id) {
+        control.waiting[id]({ ok: false, error: "頁面斷線，請重試" });
+        delete control.waiting[id];
+      });
+      if (window.onTaskConnectionLost) window.onTaskConnectionLost();
       // Retry
       setTimeout(openControl, 1000);
     };
@@ -157,7 +170,7 @@
     // Colour by state
     $("state").className = "badge " + (s === "running" ? "ok" : s === "failed" ? "bad" : "");
     // Buttons
-    if ($("start")) { $("start").disabled = !!s && s !== "stopped" && s !== "failed"; $("stop").disabled = s !== "running"; }
+    if ($("start")) { $("start").disabled = !!m.other || (!!s && s !== "stopped" && s !== "failed"); $("stop").disabled = s !== "running"; }
     // Fixed parameters locked while running
     form.setRunning(running());
     // A page opened while the task runs shows the values it runs with (once per run)
@@ -179,6 +192,7 @@
     }
     // Reset when it runs again
     if (running()) showState.shown = false;
+    if (window.onTaskState) window.onTaskState(runner, m.other);
   }
   // Show telemetry as indented JSON (task pages may draw it nicer via onTelemetry)
   function showTelemetry(m) {

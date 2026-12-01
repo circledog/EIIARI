@@ -95,17 +95,17 @@ class BrowserPagesTest(unittest.TestCase):
         # Print for the HANDOFF record
         print("\n[browser] " + "; ".join("%s errors=%d" % (p["path"], len(p["errors"])) for p in pages))
         # Every page was checked
-        self.assertEqual(len(pages), 8, out.stdout.decode()[-2000:])
+        self.assertEqual(len(pages), 10, out.stdout.decode()[-2000:])
         # No JavaScript errors anywhere
         self.assertEqual([(p["path"], p["errors"]) for p in pages if p["errors"]], [])
         # Pages by path
         by = dict((p["path"], p["info"]) for p in pages)
-        # Home: four tasks, resource line filled
-        self.assertEqual(by["/"]["tasks"], 4)
+        # Home: all six tasks, resource line filled
+        self.assertEqual(by["/"]["tasks"], 6)
         # Resource bar
         self.assertIn("CPU", by["/"]["res"])
         # Every task started, streamed pictures and showed telemetry
-        for t in ("drive_check", "lane_follow", "navigate", "search"):
+        for t in ("drive_check", "lane_follow", "navigate", "search", "p6_capture"):
             # Task page info
             info = by["/task/" + t]
             # Running badge seen
@@ -113,7 +113,14 @@ class BrowserPagesTest(unittest.TestCase):
             # Frames received and acknowledged (more than one: the ack loop works)
             self.assertGreater(info["frames"], 5, t)
             # Parameter form built
-            self.assertGreater(info["fields"], 3, t)
+            if t == "p6_capture":
+                self.assertEqual(info["extra"], "\u7a7a")
+            else:
+                self.assertGreater(info["fields"], 3, t)
+        # Project 6 driving and conversion only appear in car role.
+        drive = by["/task/p6_drive"]
+        self.assertFalse(drive["startable"])
+        self.assertFalse(drive["conversion"])
         # Training form built from the schema
         self.assertGreater(by["/lane/training"]["fields"], 15)
 

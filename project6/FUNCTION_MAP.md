@@ -23,3 +23,6 @@
 | 車控相機與收尾 | 車控 Notebook `project6-06`／`-14` | 第 3 節開相機；`stop_driving()` 只停車；`close_resources()` 停車並由 `finish_cleanup()` 等背景工作結束後釋放資源 |
 | 行駛預覽卡頓、跳幀與停止 | [preview.py](yolo11n/utils/preview.py)、[latest_slot.py](yolo11n/utils/latest_slot.py)、車控 Notebook `project6-12`／`-14` | `PreviewWorker.publish(item)` 覆寫等待顯示的快照；`_run()` 限速取最新幀並呼叫 `render_driving_preview(item)`，在背景畫框、編碼及更新 Widget；`stop(timeout)` 有界等待 |
 | 行駛中調參、開始與停止 | 車控 Notebook `project6-14`、[drive_session.py](yolo11n/utils/drive_session.py) | `apply_controls()` 更新參數快照；`drive_frames(session)` 每幀套用；`DriveSession.start()` 啟動背景執行緒，`set_motors()` 與 `stop()` 共用鎖以阻擋停止後的輪速寫入 |
+
+- `photo_storage.filename/save` 將正規化目標點換算成原始照片像素並分流儲存。
+- `yolo11n/road.py` 的 `get_average_lines/lane_center/apply_signs/draw_lane` 由推論 Notebook 和 Studio 共用。

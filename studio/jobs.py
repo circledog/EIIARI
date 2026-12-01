@@ -486,7 +486,8 @@ class ResourceMonitor(object):
         # Category -> folders
         return {
             # PyTorch models and TensorRT engines
-            "models": [os.path.join(PROJECT4_DIR, "models"), os.path.join(PROJECT4_DIR, "models_trt")],
+            "models": [os.path.join(PROJECT4_DIR, "models"), os.path.join(PROJECT4_DIR, "models_trt"),
+                       config.home_dir("models", "p6_drive")],
             # Drive logs, recorded frames, collected labels
             "recordings": [config.home_dir("recordings"), os.path.join(PROJECT4_DIR, "runs")],
             # Maps of the search task

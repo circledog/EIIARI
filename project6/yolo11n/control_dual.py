@@ -2,7 +2,10 @@
 
 import math
 
-from control import SteeringController
+if __package__:
+    from .control import SteeringController
+else:
+    from control import SteeringController
 
 
 DUAL_DEFAULTS = {"far_fraction": 0.60, "heading_weight": 0.50, "filter_tau": 0.12}

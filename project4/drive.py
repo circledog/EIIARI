@@ -35,6 +35,8 @@ import torch
 import camera as cam_mod
 # Newest-item mailbox between the threads
 from latest_slot import LatestSlot
+# Rolling cycle timing, also used by Studio
+from period_stats import PeriodStats
 # Lane marking: the preprocessing the models were trained with
 from preprocessing import apply_frame as mark_lanes
 
@@ -55,30 +57,6 @@ STOP_CODES = ("manual", "model_switch", "camera_stalled", "watchdog", "inference
 _CTRL_KEYS = ("x", "y", "raw_angle", "angle", "p", "i", "d", "steering", "speed", "left", "right")
 # Maximum number of pending UI events (older ones are dropped)
 _MAX_EVENTS = 200
-
-
-# Rolling window of durations with percentiles
-class PeriodStats(object):
-    """Keeps the last ``size`` durations (seconds); percentiles in milliseconds."""
-
-    # Empty window
-    def __init__(self, size=300):
-        # Fixed-size window: old values fall out automatically
-        self.values = collections.deque(maxlen=size)
-
-    # Add one duration
-    def add(self, seconds):
-        # Append to the window
-        self.values.append(seconds)
-
-    # Percentile of the window in milliseconds (None when empty)
-    def percentile(self, q):
-        # Nothing measured yet
-        if not self.values:
-            # No value
-            return None
-        # numpy percentile, converted to milliseconds
-        return float(np.percentile(np.asarray(self.values), q)) * 1000.0
 
 
 # Background inference + control loop with its own watchdog
