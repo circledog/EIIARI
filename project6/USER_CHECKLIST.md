@@ -4,19 +4,19 @@
 
 ## 1. 取得程式並準備 JetBot
 
-電腦與 JetBot 都需要程式。訓練端開啟 Colab 訓練本，JetBot 開啟推論與車控本，兩者以 `best.onnx` 交接。若兩端都能連 GitHub，在各自終端機執行下列指令。JetBot 端請放到 Jupyter 檔案瀏覽器可見的目錄，例如現有的 `Notebooks/`。
+電腦與 JetBot 都需要程式。訓練端可用 Notebook 或 CLI，JetBot 開啟推論與車控本，兩者以 `best.onnx` 交接。若兩端都能連 GitHub，在各自終端機執行下列指令。JetBot 端請放到 Jupyter 檔案瀏覽器可見的目錄，例如現有的 `Notebooks/`。
 
 ```bash
-git clone --branch codex/project6-plan --single-branch https://github.com/hyouka0904/EIIARI.git
+git clone https://github.com/hyouka0904/EIIARI.git
 cd EIIARI/project6
 ```
 
-如果已經 clone，進入現有儲存庫後切到工作分支。
+如果已經 clone，進入現有儲存庫後更新 main。
 
 ```bash
 git fetch origin
-git checkout codex/project6-plan
-git pull --ff-only origin codex/project6-plan
+git checkout main
+git pull --ff-only origin main
 cd project6
 ```
 
@@ -33,7 +33,7 @@ python3 -c 'import cv2, numpy, ipywidgets, jetbot, tensorrt; print(tensorrt.__ve
 
 教材環境為 JetPack 4.4／4.5、Python 3.6、CUDA 10.2、TensorRT 7.1.3.x。若 Jupyter 的 Python 環境不同，在 Notebook 內用 `import sys; print(sys.executable)` 查看，讓終端機安裝和 Notebook 連到同一套環境。
 
-USB 採集筆記本直接使用 OpenCV。USB **行駛**筆記本需 NVIDIA JetCam，缺少時在 JetBot 執行以下指令。CSI 可略過 JetCam 安裝，並在兩本 JetBot Notebook 中各把 `CAMERA_TYPE` 改成 `'csi'`。
+USB 採集筆記本直接使用 OpenCV。USB **行駛**筆記本需 NVIDIA JetCam，缺少時在 JetBot 執行以下指令。CSI 可略過 JetCam 安裝，採集本選 CSI，推論本在鏡頭下拉選單選 `csi`。
 
 ```bash
 git clone https://github.com/NVIDIA-AI-IOT/jetcam.git ~/jetcam
@@ -60,13 +60,24 @@ python3 -m zipfile -l road_signs.zip
 
 腳本會列出各切分的圖數和每類框數，並檢查缺少配對、同檔影像跨切分、類別順序及標註格式。重打包請改用不同的 `--output` 路徑，確認後再把要上傳的檔案命名為 `road_signs.zip`。相同拍攝批次中的相似畫面由你手動分組。
 
-## 3. 在 Colab 訓練與匯出
+## 3. 在 Colab 或自有環境訓練與匯出
 
-1. 上傳 `road_signs.zip` 到 Google Drive 的 **我的雲端硬碟／project6**。開啟 Colab，選「檔案 → 上傳筆記本」，上傳 `YOLO11n_Colab_Training_project6.ipynb`。
-2. 選「執行階段 → 變更執行階段類型 → GPU」。逐節執行，授權掛載自己的 Drive。若安裝套件後 Colab 要求重啟，重啟後從 GPU 檢查繼續。
-3. 確認主控台列出 GPU 與 train／val 圖數，第 4 節預設每張訓練圖建立一張旋轉＋隨機方向動態模糊的副本，驗證集維持原始影像。可在第 2 節調整 `AUGMENT_ROTATION_DEGREES`、`AUGMENT_BLUR_LENGTHS` 和 `AUGMENT_SEED`，或設 `AUGMENT_TRAIN=False`。訓練預設 320、100 epochs、batch 8。記憶體不足時改 batch 4，使用新的 `RUN_NAME`。意外中斷時先用原 run 完成資料準備，再將 `RESUME=True` 從 `last.pt` 接續。延續既有 run 時使用原資料 ZIP，並沿用 `augmentation.json` 記錄的設定；若接續更新前的 run，將 `AUGMENT_TRAIN` 關閉。
-4. 模型訓練後檢查驗證預覽，完成 ONNX 檢查。看到輸入 `(1, 3, 320, 320)`、輸出 `(1, 8, 2100)` 及 opset 12 後，再下載 `best.onnx`。
-5. 保留同一 run 下的 `augmentation.json`、`weights/best.pt`、`weights/last.pt`、`weights/best.onnx`、`args.yaml`、`results.csv`、套件版本及專案根目錄的 `data.yaml`。記錄驗證指標、各類正確及誤判的影像供報告使用。
+資料集先在訓練環境解壓縮，選到直接包含 `images/train`、`images/val`、`labels/train`、`labels/val` 的目錄。
+
+**Notebook** 開啟 `YOLO11n_Colab_Training_project6.ipynb`。第一格選 Colab 或自有環境，填寫 Repo 路徑。使用 Colab 時先啟用 GPU，資料或輸出在 Drive 時按「掛載 Colab Drive」。第二格用「瀏覽」選資料集，按「驗證資料集」，確認裝置、輸出與實驗名稱後按「開始訓練」。希望 Colab 結束後仍保留權重時，將輸出目錄填成已掛載的 Drive 目錄，比如 `/content/drive/MyDrive/project6/runs`。
+
+**CLI** 在 Repo 根目錄執行。若已有環境，先啟用自己的環境。
+
+```bash
+python -m pip install ultralytics onnx ipywidgets
+python project6/train.py --dataset /path/to/extracted/road_signs --check-only
+python project6/train.py --dataset /path/to/extracted/road_signs \
+  --output runs/project6 --name road11_aug --device 0 --epochs 100 --batch 8 --export
+```
+
+CPU 使用 `--device cpu`，其他選項見 `--help`。預設每張訓練圖增加一張旋轉加隨機方向動態模糊的副本，驗證集維持原圖。另開訓練時請換實驗名稱。中斷時以相同輸出、名稱和增強設定加 `--resume`（Notebook 勾選「接續同名實驗」）。僅重做匯出時執行 `python project6/yolo11n/yolo/yolo_to_onnx.py --weights runs/project6/road11_aug/weights/best.pt`。
+
+保留同一 run 的 `weights/best.pt`、`weights/last.pt`、`weights/best.onnx`、`augmentation.json`、`data.yaml`、`args.yaml`、`results.csv` 與套件版本。`best.onnx` 應為 opset 12，輸入 `(1,3,320,320)`、輸出 `(1,8,2100)`。另存驗證指標及誤判影像。
 
 ## 4. 把模型放到 Nano，建立並測試引擎
 
@@ -106,27 +117,29 @@ test -s best_nano.engine && ls -lh best_nano.engine
 cd ..
 ```
 
-可先在靜態照片測試。把含路牌的照片放到 `test/sample.jpg`，在 `yolo11n/` 執行以下命令。成功時列出類別、信心、框座標，並寫出預覽圖。
+可先在靜態照片測試。把含路牌的照片存為 `test/sample.jpg`，在 `yolo11n/` 執行以下命令。程式會列出類別與信心並儲存覆疊圖。
 
 ```bash
-mkdir -p test
-# 把測試照存成 test/sample.jpg 再執行
-python3 trt_yolo11.py --model yolo/best_nano.engine \
-  --image test/sample.jpg --no-display --output test/preview.jpg
+python3 inference.py --environment nano --model yolo/best_nano.engine \
+  --image test/sample.jpg --output test/preview.jpg
 ```
+
+電腦上也能用 `python3 inference.py --environment local --model /path/to/best.pt --image test/sample.jpg --output test/preview.jpg --device cpu` 測試。
 
 ## 5. 從預覽到實車 DEMO
 
-1. 關閉採集 Notebook 的相機，開啟 `project6/yolo11n/project6.ipynb`。執行第 1–6 節，依硬體調整第 3 節 `CAMERA_TYPE` 與 `CAPTURE_DEVICE`。第 2 節的程式格也要執行，沒有測試照時會略過照片推論並載入後續會用到的工具。
-2. 先抬輪並保持周圍淨空，確認預覽有路牌框、雙線及中心點。車道中心偏左時右輪相對較快，偏右時左輪相對較快。雙線失效應回報零輪速；可調整 ROI、Canny 和第 5 節 `CONTROL_SETTINGS` 中的 `max_speed`、`kp` 等參數，記下實車設定。預覽顯示的輪速是從零緩升的首幀指令，可用轉向角確認方向。
-3. 由一位組員操作、一位組員在車旁準備斷電，在封閉賽道執行第 7 節並按「開始行駛」。滑桿放開後在下一幀套用設定；面板速度與輪速上限最高為 0.40。依[實車驗收表](README.md#實車驗收與-demo)測試並錄下輪速、動作與時間碼。
-4. 停車時按第 7 節「停止馬達」，可再按「開始行駛」。結束測試時按「結束並釋放資源」，等面板確認鏡頭與引擎已關閉。行駛預覽預設上限 6 FPS、JPEG 品質 60。若連線慢，可在第 6 節調低 `PREVIEW_MAX_FPS` 或設 `PREVIEW_ENABLED=False`。再次使用時依序重跑第 1–7 節。記錄每項通過／失敗、現象、修正與重測結果。
+1. 關閉其他程式的鏡頭。開啟 `project6/yolo11n/project6.ipynb`，第一格選 Jetson Nano，第二格選模型和鏡頭類型。可先按「測試單張」，再按「開啟鏡頭」確認預覽。
+2. 先抬輪測試。在面板選擇單或雙前視點，按「開始行駛」。滑桿會從下一個影格起套用。雙線失效應使兩輪停止。在膠帶場景可切換車道輸入為 `project4_tape`。公式與調整步驟見[車控調參指南](CONTROL_TUNING.md)。
+3. 按「停止馬達」後可再次開始。測完按「結束並釋放資源」，等面板顯示資源已釋放，再重跑 notebook 或改用其他程式。
 
-### 重跑車控 Notebook
+在 Nano 的 `yolo11n/` 也可用 CLI。下列第一行只辨識與預覽。第二行會啟動馬達，在封閉賽道確認車輛與周圍狀況後才執行。可按 Ctrl+C 停止。
 
-第 7 節的「循線方式」可切換原版與雙前視點。公式、對照測試與各項調整方法見[車控調參指南](CONTROL_TUNING.md)。
+```bash
+python3 inference.py --camera csi --duration 5 --output preview.jpg
+python3 inference.py --camera csi --duration 5 --drive --mode dual --max-speed 0.15
+```
 
-首次使用或確認面板已顯示「鏡頭與引擎已關閉」後，可以 Run All。第 7 節會顯示操作面板，車輛要等按下「開始行駛」才啟動。若上一次只按「停止馬達」，舊鏡頭仍可能占用裝置，請先用舊面板的「結束並釋放資源」。若面板無回應，先確認車輛已停，必要時切斷馬達供電，再重啟 Kernel。
+依[實車驗收表](README.md#實車驗收與-demo)記錄現象、參數和影片時間碼。
 
 ## 6. 組裝並繳交
 

@@ -48,15 +48,15 @@
 
 ### 2. 訓練與匯出
 
-[工作清單第 3 節](USER_CHECKLIST.md#3-在-colab-訓練與匯出)涵蓋 Drive、訓練與接續。預設訓練由官方 `yolo11n.pt` 開始，增強副本採 ±12° 旋轉並同步更新標註，再加 3、5、7 或 9 像素的隨機方向動態模糊。ONNX 固定 batch 1，關閉內嵌 NMS 與 simplify。報告記錄 precision、recall、mAP50、mAP50–95 及各類誤判。
+[工作清單第 3 節](USER_CHECKLIST.md#3-在-colab-或自有環境訓練與匯出)涵蓋資料集 UI、CLI、Drive 與接續。預設訓練由官方 `yolo11n.pt` 開始，增強副本採 ±12° 旋轉並同步更新標註，再加 3、5、7 或 9 像素的隨機方向動態模糊。ONNX 固定 batch 1，關閉內嵌 NMS 與 simplify。報告記錄 precision、recall、mAP50、mAP50–95 及各類誤判。
 
 ### 3. 在目標 Nano 部署與預覽
 
-依[工作清單第 4–5 節](USER_CHECKLIST.md#4-把模型放到-nano建立並測試引擎)建置 FP16 引擎並確認預覽。路牌信心門檻預設 0.30。循線採灰階／模糊、Canny、ROI、Hough 與左右線平均。亮膠帶場景可在第 4 節改用 `LANE_INPUT='project4_tape'`，再執行第 6 節核對預覽。
+依[工作清單第 4–5 節](USER_CHECKLIST.md#4-把模型放到-nano建立並測試引擎)建置 FP16 引擎並確認預覽。路牌信心門檻預設 0.30。循線採灰階／模糊、Canny、ROI、Hough 與左右線平均。亮膠帶場景可從車道輸入切換為 `project4_tape`，再核對預覽。
 
 #### 車控公式
 
-第 7 節可切換單、雙前視點。完整公式與症狀對照見[車控調參指南](CONTROL_TUNING.md)。
+循線選單可切換單、雙前視點。完整公式與症狀對照見[車控調參指南](CONTROL_TUNING.md)。
 
 ## 實車驗收與 DEMO
 

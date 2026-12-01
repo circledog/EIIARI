@@ -1,6 +1,6 @@
 # JetBot 車控調參
 
-在 [Studio 行駛頁](../doc/PROJECT6_STUDIO.md#推論與行駛) 可從右側參數表切換「循線方式」並即時調參。也可在 JetBot 的 Jupyter 開啟 [推論與車控 notebook](yolo11n/project6.ipynb) 並執行到第 7 節後，用「循線方式」選擇原版單前視點或雙前視點，按「開始行駛」才會啟動。模式與滑桿會在下一個控制影格套用。切換時清掉轉向與積分狀態，沿用上一筆控制器輪值作為出力緩升起點。兩種模式共用速度與 PID 參數，先停車再切換可讓對照測試從同一起點開始。
+在 [Studio 行駛頁](../doc/PROJECT6_STUDIO.md#推論與行駛) 可從右側參數表切換「循線方式」並即時調參。也可在 JetBot 的 Jupyter 開啟 [推論與車控 notebook](yolo11n/project6.ipynb) ，執行介面後用「循線」選擇原版單前視點或雙前視點，按「開始行駛」才會啟動。模式與滑桿會在下一個控制影格套用。切換時清掉轉向與積分狀態，沿用上一筆控制器輪值作為出力緩升起點。兩種模式共用速度與 PID 參數，先停車再切換可讓對照測試從同一起點開始。
 
 ## 兩種方式怎麼算
 
@@ -32,6 +32,6 @@ $$
 | 彎中出力太快，輪子打滑或車身衝出中線 | 降低 `max_speed` 或提高 `turn_slowdown`。若已降到 `min_speed`，要繼續減速就降低 `min_speed`，並確認馬達仍可平順運轉。 |
 | 直線上藍點穩定居中，車卻一貫往同一側偏 | 先檢查相機置中與左右馬達。若仍有固定偏轉，可每次改 0.01 的 `bias`，正值向右補，負值向左補。 |
 | 起步或切換時出力跳得太快 | 降低 `slew_per_second`。值越低，輪值變化越慢。設為 0 會關閉限制。 |
-| 預覽只剩單側線，或兩線交錯 | 先調相機角度、光線或第 4 節車道線輸入。有效近點缺失時控制器會停車，調 PID 無法補回缺失的中點。 |
+| 預覽只剩單側線，或兩線交錯 | 先調相機角度、光線或面板上的車道輸入。有效近點缺失時控制器會停車，調 PID 無法補回缺失的中點。 |
 
 原版的角度、PD 與差速架構可對照 [NVIDIA JetBot Road Following](https://github.com/NVIDIA-AI-IOT/jetbot/blob/master/notebooks/road_following/live_demo.ipynb)。雙點使用影像座標做近遠點修正。以地面座標計算曲率的做法見 [Coulter 的 Pure Pursuit 技術報告](https://www.ri.cmu.edu/publication_view.html?pub_id=278)。

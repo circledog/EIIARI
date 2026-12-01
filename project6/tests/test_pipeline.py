@@ -1,0 +1,72 @@
+import ast
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import cv2
+import numpy as np
+
+from project6 import train
+from project6.yolo11n import inference
+
+
+class Project6SmokeTests(unittest.TestCase):
+    def test_dataset_and_augmentation(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for split in ('train', 'val'):
+                images = root / 'images' / split
+                labels = root / 'labels' / split
+                images.mkdir(parents=True)
+                labels.mkdir(parents=True)
+                self.assertTrue(cv2.imwrite(str(images / 'sample.jpg'),
+                                            np.zeros((64, 64, 3), dtype=np.uint8)))
+                (labels / 'sample.txt').write_text('2 0.5 0.5 0.25 0.2\n')
+            args = train.build_parser().parse_args(['--dataset', tmp, '--check-only'])
+            images = train.validate_dataset(args.dataset)
+            aug = root / 'aug'
+            aug.mkdir()
+            train.augment(root, images['train'], aug, {
+                'rotation_degrees': 12, 'blur_lengths': [3], 'seed': 42,
+                'motion_kernel': 'project4_line',
+            })
+            self.assertTrue((aug / 'images/00000000.jpg').is_file())
+            cls, x, y, w, h = map(float, (aug / 'labels/00000000.txt').read_text().split())
+            self.assertEqual(cls, 2)
+            self.assertAlmostEqual(x, .5)
+            self.assertAlmostEqual(y, .5)
+            self.assertTrue(0 < w < 1 and 0 < h < 1)
+            self.assertFalse((root / 'images/val/00000000.jpg').exists())
+            (root / 'labels/val/sample.txt').unlink()
+            with self.assertRaises(FileNotFoundError):
+                train.validate_dataset(root)
+
+    def test_inference_uses_shared_sign_control(self):
+        class Detector:
+            def detect(self, frame, confidence):
+                return np.array([[30, 40, 100, 110]]), np.array([.9]), [3]
+
+        processor = inference.FrameProcessor(Detector(), .3, 'gray')
+        frame = np.zeros((416, 416, 3), dtype=np.uint8)
+        results = processor.inspect(frame)
+        self.assertEqual(processor.render(frame, results).shape, frame.shape)
+        self.assertEqual(processor.motors(416, results, 'dual', inference.TUNING_DEFAULTS),
+                         (0, 0, 'blocked'))
+        parsed = inference.build_parser().parse_args(
+            ['--environment', 'local', '--model', 'best.pt', '--image', 'sample.jpg'])
+        self.assertFalse(parsed.drive)
+
+    def test_notebook_code_parses(self):
+        root = Path(train.__file__).parent
+        for path in (root / 'YOLO11n_Colab_Training_project6.ipynb',
+                     root / 'yolo11n/project6.ipynb'):
+            with self.subTest(notebook=path):
+                for cell in json.loads(path.read_text())['cells']:
+                    if cell['cell_type'] == 'code':
+                        ast.parse(''.join(cell['source']),
+                                  feature_version=(3, 6) if path.parent.name == 'yolo11n' else None)
+
+
+if __name__ == '__main__':
+    unittest.main()
