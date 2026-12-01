@@ -88,6 +88,8 @@ class PageHandler(LaneHandler):
     @tornado.web.authenticated
     def get(self, page):
         # Only the three pages
+        if page == "training":
+            self.need_role("pc", "training")
         if page not in ("datasets", "training", "models"):
             # Not found
             raise tornado.web.HTTPError(404)
@@ -201,6 +203,8 @@ class TrainSchemaApi(LaneHandler):
     # Schema and dataset ids
     @api_auth
     def get(self):
+        # Training is only offered in PC role.
+        self.need_role("pc", "training")
         # Dataset ids
         ids = [d["id"] for d in library.find_datasets(self.dirs["data"])]
         # Form schema: the dataset as a drop-down of the existing datasets

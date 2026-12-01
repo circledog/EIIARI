@@ -1,0 +1,18 @@
+<h3>工作區</h3>
+<div id="p6-empty" class="p6-empty">空</div>
+<div id="p6-photo-box" class="p6-photo-box hidden">
+  <img id="p6-photo" alt="已拍攝的照片，點選影像可標目標點" draggable="false">
+  <span id="p6-point" class="p6-point hidden"></span>
+</div>
+<p id="p6-status" class="muted" role="status">先啟動任務，等待左側預覽。</p>
+<div class="row">
+  <button id="p6-capture" class="primary" disabled>拍照</button>
+  <button id="p6-save-point" disabled>存為有標點</button>
+  <button id="p6-save-plain" disabled>存為無標點</button>
+  <button id="p6-clear" disabled>清除標點</button>
+  <button id="p6-discard" disabled>捨棄照片</button>
+</div>
+<h3>資料集</h3>
+<p id="p6-counts">讀取中…</p>
+<button id="p6-pack" disabled>檢查並下載 ZIP</button>
+<script src="{{ static_url('p6_capture.js') }}" defer></script>

@@ -33,9 +33,6 @@ import time
 
 import cv2
 import numpy as np
-import PIL.Image
-import torch
-import torchvision.transforms.functional as TF
 
 # Newest-frame mailbox shared with the background reader thread
 from latest_slot import LatestSlot
@@ -390,6 +387,8 @@ def _mean_std(device, dtype):
     key = (str(device), dtype)
     # Build the tensors the first time this combination is used
     if key not in _norm_cache:
+        # Import only for Project 4 preprocessing.
+        import torch
         # Shape (3, 1, 1) so they broadcast over a CHW image
         _norm_cache[key] = (torch.tensor(MEAN, device=device, dtype=dtype)[:, None, None],
                             torch.tensor(STD, device=device, dtype=dtype)[:, None, None])
@@ -398,12 +397,20 @@ def _mean_std(device, dtype):
 
 
 # Turn a camera frame into the network's input tensor (slides P.59)
-def preprocess(frame, device="cpu", dtype=torch.float32):
+def preprocess(frame, device="cpu", dtype=None):
     """BGR uint8 HxWx3 -> normalised (1, 3, 224, 224) tensor (channels stay BGR).
 
     Matches training (``data_loader.image_to_tensor``): the course flips RGB to
     BGR when training, and the JetBot camera already delivers BGR.
     """
+    # Camera-only callers do not require PyTorch or torchvision.
+    import PIL.Image
+    import torch
+    import torchvision.transforms.functional as TF
+    # Preserve the standard FP32 default.
+    if dtype is None:
+        # Use the default input type.
+        dtype = torch.float32
     # Resize only when the frame is not already 224x224
     if frame.shape[0] != INPUT_SIZE or frame.shape[1] != INPUT_SIZE:
         # Resize to the network input size

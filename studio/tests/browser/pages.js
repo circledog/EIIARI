@@ -64,7 +64,7 @@ const txt = (w, id) => (w.document.getElementById(id) || {}).textContent;
   await login();
   const results = [];
   results.push(await open("/", async (w) => { await sleep(2500); return { res: txt(w, "res"), tasks: w.document.querySelectorAll("a.task").length, jobs: txt(w, "jobs").slice(0, 60), firstTask: w.document.querySelector("a.task h3").textContent }; }));
-  for (const t of ["drive_check", "lane_follow", "navigate", "search"]) {
+  for (const t of ["drive_check", "lane_follow", "navigate", "search", "p6_capture"]) {
     results.push(await open("/task/" + t, async (w) => {
       const fields = w.document.querySelectorAll("#params .param").length;
       const startBtn = w.document.getElementById("start");
@@ -73,6 +73,7 @@ const txt = (w, id) => (w.document.getElementById(id) || {}).textContent;
       await sleep(2500);
       const state = txt(w, "state"), link = txt(w, "link"), tel = txt(w, "telemetry").slice(0, 80).replace(/\s+/g, " ");
       const extra = { drive_check: () => txt(w, "video-stats"), lane_follow: () => w.document.getElementById("lf-model").options.length + " models, stats: " + txt(w, "lf-stats").slice(0, 60),
+        p6_capture: () => txt(w, "p6-empty"),
         navigate: () => txt(w, "nv-labels") + " | " + txt(w, "nv-stats").slice(0, 50), search: () => txt(w, "sr-status") + " | targets: " + txt(w, "tg-list").slice(0, 40) }[t]();
       // live param change through the form (first live numeric field)
       w.document.getElementById("stop").click();
@@ -80,6 +81,10 @@ const txt = (w, id) => (w.document.getElementById(id) || {}).textContent;
       return { fields, state, link, tel, extra, after_stop: txt(w, "state"), events: w.document.querySelectorAll("#events li").length };
     }, 1000));
   }
+  results.push(await open("/task/p6_drive", w => ({
+    startable: !!w.document.getElementById("start"),
+    conversion: !!w.document.getElementById("p6-convert")
+  }), 500));
   for (const p of ["/lane/datasets", "/lane/training", "/lane/models"]) {
     results.push(await open(p, async (w) => {
       await sleep(2500);

@@ -19,9 +19,9 @@ Environment=REPO=/workspace/EIIARI
 Environment=STUDIO_HOME=/workspace/.studio
 # Wait until the container runs (it starts with docker at boot)
 ExecStartPre=/bin/sh /opt/studio/wait_container.sh ${CONTAINER}
-ExecStart=/usr/bin/docker exec -e STUDIO_HOME=${STUDIO_HOME} -w ${REPO} ${CONTAINER} python3 -m studio
+ExecStart=/usr/bin/docker exec -e STUDIO_HOME=${STUDIO_HOME} -w ${REPO} ${CONTAINER} python3 -m studio --role car
 # docker exec does not forward signals: stop the server inside the container (it stops the motors first)
-ExecStop=/usr/bin/docker exec ${CONTAINER} pkill -INT -f "python3 -m studio$"
+ExecStop=/usr/bin/docker exec ${CONTAINER} pkill -INT -f "python3 -m studio --role car$"
 Restart=on-failure
 RestartSec=5
 

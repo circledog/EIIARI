@@ -26,7 +26,7 @@ import traceback
 # Base class of task runtimes (also puts project4/ on the import path)
 from studio.runner import TaskRuntime
 # Rolling period percentiles (project4's drive loop uses the same)
-from drive import PeriodStats  # noqa: E402
+from period_stats import PeriodStats  # noqa: E402
 
 
 # Loop / watchdog / stop logic for camera-driven tasks

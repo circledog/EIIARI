@@ -25,6 +25,18 @@ def check_onnx(path):
     print('ONNX checked:', opsets, inputs, outputs)
 
 
+def export_onnx(weights):
+    from ultralytics import YOLO
+    model = YOLO(str(weights))
+    if [model.names[i] for i in range(len(model.names))] != CLASS_NAMES:
+        raise ValueError('Expected stop/pedestrian/rail/blocked in the training ID order')
+    exported = Path(model.export(format='onnx', imgsz=320, batch=1,
+                                dynamic=False, opset=12, simplify=False,
+                                nms=False, device='cpu'))
+    check_onnx(exported)
+    return exported
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--weights', required=True, help='Your trained best.pt')
@@ -32,14 +44,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not Path(args.weights).is_file():
         parser.error('Weights file does not exist: ' + args.weights)
-    from ultralytics import YOLO
-    model = YOLO(args.weights)
-    if [model.names[i] for i in range(len(model.names))] != CLASS_NAMES:
-        raise ValueError('Expected stop/pedestrian/rail/blocked in the training ID order')
-    exported = Path(model.export(format='onnx', imgsz=320, batch=1,
-                                dynamic=False, opset=12, simplify=False,
-                                nms=False, device='cpu'))
-    check_onnx(exported)
+    exported = export_onnx(args.weights)
     destination = Path(args.output) if args.output else exported
     if destination.resolve() != exported.resolve():
         destination.parent.mkdir(parents=True, exist_ok=True)
