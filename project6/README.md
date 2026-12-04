@@ -94,7 +94,7 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 | --- | --- |
 | `Project6_路牌辨識與走直線_YOLO11n.pptx` | 課程流程、部署建議、評分、截止時間與報告格式 |
 | `路標.docx` | 四種路牌圖樣。圖樣排列依序是 stop、rail、pedestrian、blocked |
-| `JetBot_Data_Collection.ipynb` | JetBot 鏡頭預覽、手動拍照與同次採集的存圖 |
+| `JetBot_Data_Collection.ipynb` | CSI 鏡頭預覽、拍照定格及選用目標點，依有無標點分流存檔 |
 | `YOLO11n_Colab_Training_project6.ipynb` | 資料檢查、訓練、權重保存與 ONNX 匯出 |
 | `yolo11n.zip` | 教材原始部署範例。實作入口為 `project6/yolo11n/` |
 

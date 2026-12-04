@@ -4,8 +4,7 @@
 
 | 工作 | 先讀 | 接著查 |
 | --- | --- | --- |
-| 採集影像 | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) 第 1–3 節 | USB 用 OpenCV、CSI 用 JetBot Camera。採集器寫入 `dataset/`，在電腦手動標註與切分 |
-| CSI 獨立拍照 | [JetBot_Photo_UI.ipynb](JetBot_Photo_UI.ipynb) | 定格／選用標點，輸出 `photos/{with_target,without_target}/` |
+| 採集影像 | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) | CSI 即時預覽、拍照定格及選用標點。輸出至 `photos/{with_target,without_target}/` |
 | 檢查標註與打包 | [prepare_dataset.py](prepare_dataset.py) | [classes.txt](classes.txt) 定義模型 ID，輸出 `road_signs.zip` |
 | 驗證、增強、訓練與接續 | [train.py](train.py) | [訓練 Notebook](YOLO11n_Colab_Training_project6.ipynb) 提供環境及已解壓目錄選擇 |
 | ONNX 與 TensorRT | [yolo_to_onnx.py](yolo11n/yolo/yolo_to_onnx.py) | [工作清單第 4 節](USER_CHECKLIST.md#4-把模型放到-nano建立並測試引擎) |
