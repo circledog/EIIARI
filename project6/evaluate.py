@@ -197,10 +197,19 @@ def score_sign_decisions(dataset, predictions, confidence):
         decisions.append(dict(image=image['file_name'], expected=labels[expected],
                               predicted=labels[predicted]))
     correct = sum(row[i] for i, row in enumerate(matrix))
+    by_class = {}
+    for i, name in enumerate(CLASS_NAMES):
+        expected = sum(matrix[i])
+        tp = matrix[i][i]
+        by_class[name] = dict(expected=expected, tp=tp, fn=expected - tp,
+                              recall=tp / expected if expected else None)
+    tp = sum(scores['tp'] for scores in by_class.values())
+    expected = sum(scores['expected'] for scores in by_class.values())
     blocked = CLASS_NAMES.index('blocked')
     blocked_total = sum(matrix[blocked])
     return dict(labels=labels, matrix=matrix, correct=correct, total=len(decisions),
-                accuracy=correct / len(decisions), blocked_total=blocked_total,
+                accuracy=correct / len(decisions), recall=tp / expected if expected else None,
+                classes=by_class, blocked_total=blocked_total,
                 blocked_correct=matrix[blocked][blocked],
                 blocked_false_positives=sum(row[blocked] for i, row in enumerate(matrix) if i != blocked),
                 images=decisions)

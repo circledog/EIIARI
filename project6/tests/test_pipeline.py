@@ -71,8 +71,8 @@ class Project6SmokeTests(unittest.TestCase):
             box(3, 2, 61),
         ]
         predictions = [
-            box(1, 0, 200), box(1, 3, 105),
-            box(2, 0, 140, 80), box(2, 1, 150), box(2, 3, 110, score=0.2),
+            box(1, 3, 105),
+            box(2, 1, 150), box(2, 3, 110, score=0.2),
             box(3, 2, 60), box(4, 3, 101),
         ]
         result = evaluate.score_sign_decisions(
@@ -81,6 +81,9 @@ class Project6SmokeTests(unittest.TestCase):
                          [('blocked', 'blocked'), ('pedestrian', 'pedestrian'),
                           ('rail', 'none'), ('none', 'blocked')])
         self.assertEqual(result['accuracy'], 0.5)
+        self.assertAlmostEqual(result['recall'], 2 / 3)
+        self.assertEqual(result['classes']['stop'], dict(expected=0, tp=0, fn=0, recall=None))
+        self.assertEqual(result['classes']['rail'], dict(expected=1, tp=0, fn=1, recall=0.0))
         self.assertEqual(result['blocked_correct'], 1)
         self.assertEqual(result['blocked_false_positives'], 1)
 
