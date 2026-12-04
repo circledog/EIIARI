@@ -51,15 +51,39 @@ def render_label_preview(image_path, label_path, names=CLASSES):
     return image, status
 
 
+def find_preview_datasets(directory, depth=2):
+    """Find dataset roots and flat photo folders near the notebook."""
+    try:
+        entries = sorted(directory.iterdir())
+    except OSError:
+        return []
+    if (directory / 'images').is_dir() or any(
+        path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES for path in entries
+    ):
+        return [directory]
+    if depth == 0:
+        return []
+    ignored = {'runs', '__pycache__', 'node_modules', 'venv'}
+    return [
+        dataset for folder in entries
+        if folder.is_dir() and folder.name not in ignored and not folder.name.startswith('.')
+        for dataset in find_preview_datasets(folder, depth - 1)
+    ]
+
+
 def show_label_preview(default_directory):
     import ipywidgets as w
     from IPython.display import display
 
-    directory = w.Text(value=str(default_directory), description='目前目錄')
-    browse = w.Button(description='瀏覽路徑')
-    folders = w.Dropdown(description='資料夾')
-    enter = w.Button(description='進入選取目錄')
-    load = w.Button(description='載入目前目錄', button_style='success')
+    base = Path(default_directory).resolve()
+    dataset = w.Dropdown(description='資料集', layout=w.Layout(width='min(100%, 520px)'))
+    refresh = w.Button(description='重新掃描', icon='refresh')
+    directory = w.Text(description='資料夾路徑', placeholder='輸入伺服器上資料集的完整路徑',
+                       layout=w.Layout(width='min(100%, 520px)'))
+    custom_load = w.Button(description='載入')
+    custom = w.Accordion(children=[w.HBox([directory, custom_load])], selected_index=None)
+    custom.set_title(0, '資料集在其他位置')
+    loaded = w.Label()
     split = w.Dropdown(description='資料分組')
     photos = w.Dropdown(description='照片')
     previous, following = w.Button(description='上一張'), w.Button(description='下一張')
@@ -67,20 +91,6 @@ def show_label_preview(default_directory):
     status = w.Label()
     preview = w.Image(format='jpeg', layout=w.Layout(max_width='100%', height='auto'))
     groups = {}
-
-    def open_directory(path):
-        children = sorted(p for p in path.iterdir() if p.is_dir() and not p.name.startswith('.'))
-        directory.value = str(path)
-        folders.options = [('..（上一層）', path.parent)] + [(p.name, p) for p in children]
-        folders.index = None
-
-    def navigate(button):
-        try:
-            target = folders.value if button is enter else Path(directory.value).expanduser()
-            if target is not None:
-                open_directory(target.resolve())
-        except OSError as exc:
-            status.value = str(exc)
 
     def show_photo(_=None):
         preview.value = b''
@@ -104,13 +114,13 @@ def show_label_preview(default_directory):
         photos.index = 0 if photos.options else None
         show_photo()
 
-    def load_directory(_):
+    def load_directory(root):
         groups.clear()
+        loaded.value = ''
+        status.value = ''
         split.options = []
         select_split()
         try:
-            root = Path(directory.value).expanduser().resolve()
-            open_directory(root)
             classes_file = root / 'classes.txt'
             names = (tuple(line.strip() for line in classes_file.read_text(encoding='utf-8-sig').splitlines()
                            if line.strip()) if classes_file.is_file() else CLASSES)
@@ -135,19 +145,69 @@ def show_label_preview(default_directory):
             split.options = list(groups)
             split.index = 0 if groups else None
             select_split()
-            if not groups:
+            if groups:
+                loaded.value = str(root)
+            else:
                 status.value = '這個目錄沒有可預覽的圖片。請選資料集根目錄或 LabelImg 輸出目錄。'
         except (OSError, ValueError) as exc:
             status.value = str(exc)
 
-    browse.on_click(navigate)
-    enter.on_click(navigate)
-    load.on_click(load_directory)
+    def select_dataset(change):
+        if change['new'] is None:
+            groups.clear()
+            split.options = []
+            select_split()
+            loaded.value = ''
+            status.value = '請從上方選擇資料集。'
+        else:
+            load_directory(change['new'])
+
+    def scan_datasets(_=None):
+        previous_dataset = dataset.value
+        candidates = find_preview_datasets(base)
+        if previous_dataset and previous_dataset.is_dir() and previous_dataset not in candidates:
+            candidates.append(previous_dataset)
+        dataset.options = [('請選擇資料集', None)] + [
+            (base.name if path == base else str(path.relative_to(base)) if base in path.parents
+             else str(path), path)
+            for path in candidates
+        ]
+        preferred = base / 'project6_車道標示'
+        selected = (previous_dataset if previous_dataset in candidates else
+                    preferred if preferred in candidates else
+                    candidates[0] if len(candidates) == 1 else None)
+        if selected is not None and selected == dataset.value:
+            load_directory(selected)
+        else:
+            dataset.value = selected
+        if not candidates and not loaded.value:
+            status.value = '找不到可預覽的資料集。請解壓到 project6/ 後重新掃描，或展開「資料集在其他位置」。'
+
+    def load_custom(_):
+        if not directory.value.strip():
+            status.value = '請輸入資料夾路徑。'
+            return
+        path = Path(directory.value.strip()).expanduser()
+        target = (base / path).resolve()
+        if not target.is_dir():
+            status.value = '找不到資料夾：' + str(target)
+            return
+        if target not in [value for _, value in dataset.options]:
+            dataset.options = (*dataset.options, (str(target), target))
+        if dataset.value == target:
+            load_directory(target)
+        else:
+            dataset.value = target
+        custom.selected_index = None
+
+    refresh.on_click(scan_datasets)
+    custom_load.on_click(load_custom)
     previous.on_click(lambda _: setattr(photos, 'index', photos.index-1))
     following.on_click(lambda _: setattr(photos, 'index', photos.index+1))
     split.observe(select_split, names='value')
     photos.observe(show_photo, names='index')
-    open_directory(Path(default_directory))
+    dataset.observe(select_dataset, names='value')
     show_photo()
-    display(w.VBox([w.HBox([directory, browse]), w.HBox([folders, enter, load]),
-                    w.HBox([split, photos]), w.HBox([previous, following, position]), status, preview]))
+    scan_datasets()
+    display(w.VBox([w.HBox([dataset, refresh]), custom, loaded, w.HBox([split, photos]),
+                    w.HBox([previous, following, position]), status, preview]))

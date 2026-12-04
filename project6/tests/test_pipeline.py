@@ -60,6 +60,30 @@ class Project6SmokeTests(unittest.TestCase):
             (labels / 'background.txt').touch()
             self.assertEqual(evaluate.evaluate(args), {'images': 2, 'instances': 1})
 
+    def test_evaluation_matches_controller_sign_priority_and_thresholds(self):
+        def box(image_id, cls, width, height=20, score=0.9):
+            return dict(image_id=image_id, category_id=cls, bbox=[0, 0, width, height], score=score)
+
+        images = [dict(id=i, file_name=f'{i}.jpg', width=832) for i in range(1, 5)]
+        annotations = [
+            box(1, 0, 200), box(1, 3, 105),
+            box(2, 0, 140, 80), box(2, 1, 150), box(2, 3, 100),
+            box(3, 2, 61),
+        ]
+        predictions = [
+            box(1, 0, 200), box(1, 3, 105),
+            box(2, 0, 140, 80), box(2, 1, 150), box(2, 3, 110, score=0.2),
+            box(3, 2, 60), box(4, 3, 101),
+        ]
+        result = evaluate.score_sign_decisions(
+            dict(images=images, annotations=annotations), predictions, 0.25)
+        self.assertEqual([(row['expected'], row['predicted']) for row in result['images']],
+                         [('blocked', 'blocked'), ('pedestrian', 'pedestrian'),
+                          ('rail', 'none'), ('none', 'blocked')])
+        self.assertEqual(result['accuracy'], 0.5)
+        self.assertEqual(result['blocked_correct'], 1)
+        self.assertEqual(result['blocked_false_positives'], 1)
+
     def test_inference_uses_shared_sign_control(self):
         class Detector:
             def detect(self, frame, confidence):

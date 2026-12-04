@@ -1,6 +1,7 @@
 """Score a labeled Project 6 test split with a saved detector, without training."""
 
 import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
 import re
@@ -10,8 +11,12 @@ import numpy as np
 
 if __package__:
     from .train import CLASS_NAMES, validate_dataset
+    from .yolo11n import road
+    from .yolo11n.utils.yolo_classes import CONTROL_CLASS_MAP
 else:
     from train import CLASS_NAMES, validate_dataset
+    from yolo11n import road
+    from yolo11n.utils.yolo_classes import CONTROL_CLASS_MAP
 
 
 def read_test(root):
@@ -161,6 +166,46 @@ def score_predictions(dataset, predictions, confidence):
                 classes=by_class)
 
 
+def score_sign_decisions(dataset, predictions, confidence):
+    """Compare the controller's selected sign on each independent test image."""
+    truth_by_image = defaultdict(list)
+    predictions_by_image = defaultdict(list)
+    for annotation in dataset['annotations']:
+        truth_by_image[annotation['image_id']].append(annotation)
+    for detection in predictions:
+        if detection['score'] >= confidence:
+            predictions_by_image[detection['image_id']].append(detection)
+
+    labels = [*CLASS_NAMES, 'none']
+    no_sign = len(CLASS_NAMES)
+    matrix = [[0] * len(labels) for _ in labels]
+    decisions = []
+
+    def pick(detections, width):
+        boxes, control_ids = [], []
+        for detection in detections:
+            x, y, w, h = detection['bbox']
+            boxes.append((x, y, x + w, y + h))
+            control_ids.append(CONTROL_CLASS_MAP[detection['category_id']])
+        selected = road.nearest_sign(boxes, control_ids, width, 0.0, road.reset_actions())
+        return no_sign if selected is None else CONTROL_CLASS_MAP.index(selected)
+
+    for image in dataset['images']:
+        expected = pick(truth_by_image[image['id']], image['width'])
+        predicted = pick(predictions_by_image[image['id']], image['width'])
+        matrix[expected][predicted] += 1
+        decisions.append(dict(image=image['file_name'], expected=labels[expected],
+                              predicted=labels[predicted]))
+    correct = sum(row[i] for i, row in enumerate(matrix))
+    blocked = CLASS_NAMES.index('blocked')
+    blocked_total = sum(matrix[blocked])
+    return dict(labels=labels, matrix=matrix, correct=correct, total=len(decisions),
+                accuracy=correct / len(decisions), blocked_total=blocked_total,
+                blocked_correct=matrix[blocked][blocked],
+                blocked_false_positives=sum(row[blocked] for i, row in enumerate(matrix) if i != blocked),
+                images=decisions)
+
+
 def evaluate(args):
     if not 0 < args.min_conf <= args.conf <= 1 or not 0 < args.iou <= 1:
         raise ValueError('需滿足 0 < min-conf ≤ conf ≤ 1，且 0 < iou ≤ 1。')
@@ -182,6 +227,7 @@ def evaluate(args):
                 predictions.append(dict(image_id=record['id'], category_id=cls, score=score,
                                         bbox=list(map(float, (x1, y1, x2-x1, y2-y1)))))
     report = score_predictions(dataset, predictions, args.conf)
+    report['sign_decisions'] = score_sign_decisions(dataset, predictions, args.conf)
     report.update(model=args.model, dataset=str(root), weights=str(Path(args.weights).expanduser().resolve()),
                   min_confidence=args.min_conf, nms_iou=args.iou)
     if args.output:
