@@ -173,8 +173,7 @@ def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_S
     for annotation in dataset['annotations']:
         truth_by_image[annotation['image_id']].append(annotation)
     for detection in predictions:
-        if detection['score'] >= confidence:
-            predictions_by_image[detection['image_id']].append(detection)
+        predictions_by_image[detection['image_id']].append(detection)
 
     labels = [*CLASS_NAMES, 'none']
     no_sign = len(CLASS_NAMES)
@@ -191,11 +190,17 @@ def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_S
         return no_sign if selected is None else CONTROL_CLASS_MAP.index(selected)
 
     for image in dataset['images']:
-        expected = pick(truth_by_image[image['id']], image['width'])
-        predicted = pick(predictions_by_image[image['id']], image['width'])
+        annotations = truth_by_image[image['id']]
+        detections = predictions_by_image[image['id']]
+        qualified = [d for d in detections if d['score'] >= confidence]
+        expected = pick(annotations, image['width'])
+        predicted = pick(qualified, image['width'])
         matrix[expected][predicted] += 1
         decisions.append(dict(image=image['file_name'], expected=labels[expected],
-                              predicted=labels[predicted]))
+                              predicted=labels[predicted],
+                              annotated_signs=sorted({CLASS_NAMES[d['category_id']] for d in annotations}),
+                              detected_signs=sorted({CLASS_NAMES[d['category_id']] for d in qualified}),
+                              below_confidence=bool(detections and not qualified)))
     correct = sum(row[i] for i, row in enumerate(matrix))
     by_class = {}
     for i, name in enumerate(CLASS_NAMES):

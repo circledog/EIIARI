@@ -91,11 +91,15 @@ def reset_actions():
     return {'pause_until': 0.0, 'pause_label': '',
             'stop_ignore': 0.0, 'rail_ignore': 0.0, 'blocked': False}
 
+def sign_size(box, frame_width):
+    return float(max(box[2] - box[0], box[3] - box[1])) * 416.0 / frame_width
+
+
 def nearest_sign(boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
     signs = []
     for box, cls in zip(boxes, clss):
         cls = int(cls)
-        size = float(max(box[2] - box[0], box[3] - box[1])) * 416.0 / frame_width
+        size = sign_size(box, frame_width)
         if size <= threshold:
             continue
         if cls == 0 and now < state['stop_ignore']:

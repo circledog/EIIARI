@@ -87,6 +87,21 @@ class Project6SmokeTests(unittest.TestCase):
         self.assertEqual(result['blocked_correct'], 1)
         self.assertEqual(result['blocked_false_positives'], 1)
 
+    def test_evaluation_distinguishes_no_detection_from_rejected_detections(self):
+        images = [dict(id=i, file_name=f'{i}.jpg', width=416) for i in range(1, 4)]
+        predictions = [
+            dict(image_id=1, category_id=1, bbox=[0, 0, 20, 50], score=.9),
+            dict(image_id=2, category_id=1, bbox=[0, 0, 20, 80], score=.2),
+        ]
+        report = evaluate.score_sign_decisions(dict(images=images, annotations=[]), predictions, .3)
+        small, low_confidence, absent = report['images']
+        self.assertEqual([row['predicted'] for row in report['images']], ['none'] * 3)
+        self.assertEqual(small['detected_signs'], ['pedestrian'])
+        self.assertTrue(low_confidence['below_confidence'])
+        self.assertEqual(absent['detected_signs'], [])
+        self.assertFalse(absent['below_confidence'])
+        self.assertEqual(report['accuracy'], 1.0)
+
     def test_inference_uses_shared_sign_control(self):
         class Detector:
             def detect(self, frame, confidence):
@@ -97,7 +112,10 @@ class Project6SmokeTests(unittest.TestCase):
         results = processor.inspect(frame)
         self.assertEqual(processor.render(frame, results).shape, frame.shape)
         settings = dict(inference.TUNING_DEFAULTS, sign_size_threshold=70)
-        self.assertNotEqual(processor.motors(416, results, 'dual', settings)[2], 'blocked')
+        _, _, status = processor.motors(416, results, 'dual', settings)
+        self.assertNotEqual(status, 'blocked')
+        self.assertEqual(processor.sign_status(416, results, settings, status), '道路封閉（未過尺寸門檻）')
+        self.assertEqual(processor.sign_status(416, ([], [], [], []), settings, status), '未偵測')
         settings['sign_size_threshold'] = 69
         self.assertEqual(processor.motors(416, results, 'dual', settings),
                          (0, 0, 'blocked'))
