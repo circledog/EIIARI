@@ -68,12 +68,12 @@ class Project6SmokeTests(unittest.TestCase):
         annotations = [
             box(1, 0, 200), box(1, 3, 105),
             box(2, 0, 140, 80), box(2, 1, 150), box(2, 3, 100),
-            box(3, 2, 61),
+            box(3, 2, 20, 101),
         ]
         predictions = [
             box(1, 3, 105),
             box(2, 1, 150), box(2, 3, 110, score=0.2),
-            box(3, 2, 60), box(4, 3, 101),
+            box(3, 2, 20, 100), box(4, 3, 101),
         ]
         result = evaluate.score_sign_decisions(
             dict(images=images, annotations=annotations), predictions, 0.25)
@@ -96,7 +96,10 @@ class Project6SmokeTests(unittest.TestCase):
         frame = np.zeros((416, 416, 3), dtype=np.uint8)
         results = processor.inspect(frame)
         self.assertEqual(processor.render(frame, results).shape, frame.shape)
-        self.assertEqual(processor.motors(416, results, 'dual', inference.TUNING_DEFAULTS),
+        settings = dict(inference.TUNING_DEFAULTS, sign_size_threshold=70)
+        self.assertNotEqual(processor.motors(416, results, 'dual', settings)[2], 'blocked')
+        settings['sign_size_threshold'] = 69
+        self.assertEqual(processor.motors(416, results, 'dual', settings),
                          (0, 0, 'blocked'))
         parsed = inference.build_parser().parse_args(
             ['--environment', 'local', '--model', 'best.pt', '--image', 'sample.jpg'])

@@ -25,6 +25,7 @@ else:
 
 DEFAULT_ENGINE = Path(__file__).resolve().parent / 'yolo/best_nano.engine'
 CONTROL_RANGES = {
+    'sign_size_threshold': (1.0, 416.0, 1.0),
     'max_speed': (0.0, 0.40, 0.01), 'min_speed': (0.0, 0.40, 0.01),
     'kp': (0.0, 1.0, 0.01), 'ki': (0.0, 0.5, 0.005), 'kd': (0.0, 0.1, 0.001),
     'bias': (-0.3, 0.3, 0.01), 'turn_slowdown': (0.0, 1.0, 0.05),
@@ -32,7 +33,7 @@ CONTROL_RANGES = {
     'max_output': (0.0, 0.40, 0.01), 'far_fraction': (0.50, 0.75, 0.01),
     'heading_weight': (0.0, 2.0, 0.05), 'filter_tau': (0.0, 0.50, 0.01),
 }
-TUNING_DEFAULTS = dict(DEFAULTS, **DUAL_DEFAULTS)
+TUNING_DEFAULTS = dict(DEFAULTS, sign_size_threshold=road.SIGN_SIZE_THRESHOLD, **DUAL_DEFAULTS)
 
 
 class LocalDetector:
@@ -129,13 +130,14 @@ class FrameProcessor:
                 self.controller.last_time = previous.last_time
             self.mode = mode
         for name, value in settings.items():
-            if name != 'far_fraction' and (mode == 'dual' or name not in DUAL_DEFAULTS):
+            if name not in ('far_fraction', 'sign_size_threshold') and (mode == 'dual' or name not in DUAL_DEFAULTS):
                 setattr(self.controller, name, value)
         self.controller.min_speed = min(self.controller.min_speed, self.controller.max_speed)
         far = settings['far_fraction'] if mode == 'dual' else None
         now = time.monotonic()
         left, right, control_status = road.lane_motor_values(lines, self.controller, now, far)
-        left, right, status = road.apply_signs(left, right, boxes, classes, width, now, self.actions)
+        threshold = settings.get('sign_size_threshold', road.SIGN_SIZE_THRESHOLD)
+        left, right, status = road.apply_signs(left, right, boxes, classes, width, now, self.actions, threshold)
         if status in ('stop', 'rail', 'blocked'):
             self.controller.reset()
         cap = self.controller.max_output
@@ -247,6 +249,8 @@ def main():
             results = processor.inspect(frame)
             print([(get_cls_dict(4, CONTROL_CLASS_MAP)[int(c)], float(s))
                    for c, s in zip(results[2], results[1])])
+            _, _, status = processor.motors(frame.shape[1], results, args.mode, settings)
+            print('Planned action: {}'.format(status))
             latest[:] = [frame, results, settings['far_fraction'] if args.mode == 'dual' else None]
         else:
             if args.drive:

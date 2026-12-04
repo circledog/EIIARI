@@ -71,7 +71,7 @@ CONTROL_SETTINGS = {"formula": "teammate"}
 SLOW_FACTOR = 0.70
 STOP_SECONDS, RAIL_SECONDS = 2.0, 5.0
 SIGN_COOLDOWN = 10.0
-ALERT_WIDTH = 50.0  # At a reference width of 416 px.
+SIGN_SIZE_THRESHOLD = 50.0  # At a reference width of 416 px.
 
 def lane_motor_values(lines, controller, now, far_fraction=None):
     center = lane_center(lines)
@@ -91,26 +91,25 @@ def reset_actions():
     return {'pause_until': 0.0, 'pause_label': '',
             'stop_ignore': 0.0, 'rail_ignore': 0.0, 'blocked': False}
 
-def nearest_sign(boxes, clss, frame_width, now, state):
+def nearest_sign(boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
     signs = []
     for box, cls in zip(boxes, clss):
         cls = int(cls)
-        width = float(box[2] - box[0]) * 416.0 / frame_width
-        threshold = ALERT_WIDTH - 20 if cls == 1 else ALERT_WIDTH
-        if width <= threshold:
+        size = float(max(box[2] - box[0], box[3] - box[1])) * 416.0 / frame_width
+        if size <= threshold:
             continue
         if cls == 0 and now < state['stop_ignore']:
             continue
         if cls == 1 and now < state['rail_ignore']:
             continue
-        signs.append((width, cls))
+        signs.append((size, cls))
     # A road closure takes priority over every other sign.
     if any(cls == 3 for _, cls in signs):
         return 3
     return max(signs)[1] if signs else None
 
-def apply_signs(left, right, boxes, clss, frame_width, now, state):
-    sign = nearest_sign(boxes, clss, frame_width, now, state)
+def apply_signs(left, right, boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
+    sign = nearest_sign(boxes, clss, frame_width, now, state, threshold)
     if state['blocked'] or sign == 3:
         state['blocked'] = True
         return 0.0, 0.0, 'blocked'
