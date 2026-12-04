@@ -78,7 +78,7 @@ class Project6SmokeTests(unittest.TestCase):
     def test_notebook_code_parses(self):
         root = Path(train.__file__).parent
         for path in (root / 'YOLO11n_Colab_Training_project6.ipynb',
-                     root / 'yolo11n/project6.ipynb'):
+                     root / 'YOLO_Evaluation.ipynb', root / 'yolo11n/project6.ipynb'):
             with self.subTest(notebook=path):
                 for cell in json.loads(path.read_text())['cells']:
                     if cell['cell_type'] == 'code':
