@@ -34,6 +34,7 @@ class Runtime(CameraLoopRuntime):
         self.preview_t, self.left, self.right = 0.0, 0.0, 0.0
         self.generation = 0
         self.status = "preview"
+        self.sign = ""
 
     def safety_timeout(self):
         return 2.0
@@ -84,12 +85,19 @@ class Runtime(CameraLoopRuntime):
         now = time.monotonic()
         mode = params["mode"]
         far = params["far_fraction"] if mode == "dual" else None
+        width = frame.shape[1]
+        threshold = params["sign_size_threshold"]
         with self.lock:
             timely = now - self.frame_t <= self.safety_timeout()
             if timely:
                 self.preview_t = now
             if self.driving and generation == self.generation and timely:
-                self._drive(params, mode, far, lines, boxes, classes, frame.shape[1], now)
+                self._drive(params, mode, far, lines, boxes, classes, width, now)
+                action = self.status
+            else:
+                selected = road.nearest_sign(boxes, classes, width, now, road.reset_actions(), threshold)
+                action = ("stop", "rail", "pedestrian", "blocked")[selected] if selected is not None else None
+            self.sign = road.sign_status(boxes, classes, width, threshold, action)
             status = self.status
         self.slot.put((frame, boxes, scores, classes, lines, far, mode, status))
         return {"detect": detected - started, "lane": now - detected}
@@ -110,7 +118,8 @@ class Runtime(CameraLoopRuntime):
                 setattr(self.controller, name, params[name])
         self.controller.min_speed = min(params["min_speed"], params["max_speed"])
         left, right, control_status = road.lane_motor_values(lines, self.controller, now, far)
-        left, right, status = road.apply_signs(left, right, boxes, classes, width, now, self.actions)
+        left, right, status = road.apply_signs(
+            left, right, boxes, classes, width, now, self.actions, params["sign_size_threshold"])
         if status in ("stop", "rail", "blocked"):
             self.controller.reset()
         if status == "blocked":
@@ -132,7 +141,7 @@ class Runtime(CameraLoopRuntime):
         return super().render(image, quality)
 
     def telemetry(self):
-        return dict(self.stats, driving=self.driving, status=self.status,
+        return dict(self.stats, driving=self.driving, status=self.status, sign=self.sign,
                     left=self.left, right=self.right, mode=self.ctx.params["mode"],
                     motors_ready=self.ctx.robot_info["kind"] == "jetbot",
                     blocked=self.actions["blocked"],

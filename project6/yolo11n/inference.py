@@ -120,19 +120,9 @@ class FrameProcessor:
         return road.draw_lane(annotated, lines, far)
 
     def sign_status(self, width, results, settings, status):
-        names = {0: '停車', 1: '平交道', 2: '行人', 3: '道路封閉'}
-        actions = {'stop': 0, 'rail': 1, 'pedestrian': 2, 'blocked': 3}
-        if status in actions:
-            return names[actions[status]]
         boxes, _, classes, _ = results
-        if not len(classes):
-            return '未偵測'
         threshold = settings.get('sign_size_threshold', road.SIGN_SIZE_THRESHOLD)
-        eligible = {int(cls) for box, cls in zip(boxes, classes)
-                    if road.sign_size(box, width) > threshold}
-        if eligible:
-            return '、'.join(names[cls] for cls in sorted(eligible)) + '（冷卻中）'
-        return '、'.join(names[cls] for cls in sorted(set(classes))) + '（未過尺寸門檻）'
+        return road.sign_status(boxes, classes, width, threshold, status)
 
     def motors(self, width, results, mode, settings):
         boxes, _, classes, lines = results

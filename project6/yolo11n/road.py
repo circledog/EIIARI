@@ -112,6 +112,20 @@ def nearest_sign(boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRES
         return 3
     return max(signs)[1] if signs else None
 
+def sign_status(boxes, classes, width, threshold, status):
+    names = {0: '停車', 1: '平交道', 2: '行人', 3: '道路封閉'}
+    actions = {'stop': 0, 'rail': 1, 'pedestrian': 2, 'blocked': 3}
+    if status in actions:
+        return names[actions[status]]
+    if not len(classes):
+        return '未偵測'
+    eligible = {int(cls) for box, cls in zip(boxes, classes)
+                if sign_size(box, width) > threshold}
+    if eligible:
+        return '、'.join(names[cls] for cls in sorted(eligible)) + '（冷卻中）'
+    return '、'.join(names[cls] for cls in sorted(set(classes))) + '（未過尺寸門檻）'
+
+
 def apply_signs(left, right, boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
     sign = nearest_sign(boxes, clss, frame_width, now, state, threshold)
     if state['blocked'] or sign == 3:

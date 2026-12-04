@@ -134,3 +134,21 @@
 | `templates/`、`static/` | 頁面與前端（不需要建置工具） |
 | `deploy/` | systemd service 與安裝腳本 |
 | `tests/` | 測試 |
+
+## 正式版運作時測試改動
+
+在 Linux server 的儲存庫根目錄建立獨立 worktree，將測試站放到另一個埠。修改測試站的程式後，重啟測試站即可。正式版的程式、設定、照片和模型由自己的目錄管理。
+
+```bash
+git fetch origin
+git worktree add --detach ../EIIARI-studio-test origin/codex
+cd ../EIIARI-studio-test
+conda activate eiiari
+export STUDIO_HOME="$HOME/.studio-test"
+python -m studio set-password
+python -m studio --role pc --camera dummy --address 0.0.0.0 --port 8891
+```
+
+首次設定測試站時才需要 `set-password`。從同一區網用伺服器 IP 的 8891 埠開啟測試站。GitHub Actions 在 push 與 PR 執行 Project 6 和 Studio 的採集、行駛、轉換回歸測試。
+
+PC 網站若需要部署時保持入口可用，可讓反向代理指向目前版本。新版使用另一埠啟動並做健康檢查，通過後再重載代理設定切流量。WebSocket 與進行中的任務仍可能需要重新連線。車端部署須先停止任務再重啟，避免兩個版本同時使用相機、馬達或 TensorRT。

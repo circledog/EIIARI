@@ -12,6 +12,7 @@
     get("drive-go").disabled = issuing || !running || !state.preview_ready || !state.motors_ready ||
       state.driving || state.blocked || !confirm.checked;
     get("drive-stop").disabled = !running;
+    get("drive-sign").textContent = running && state.preview_ready && state.sign ? "路牌：" + state.sign : "";
     get("upload").disabled = busy || model.busy || !get("onnx").files.length;
     get("convert").disabled = busy || model.busy || !model.converter ||
       !model.source || !!(model.missing_modules && model.missing_modules.length);
