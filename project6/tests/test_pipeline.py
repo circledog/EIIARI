@@ -7,7 +7,7 @@ import unittest
 import cv2
 import numpy as np
 
-from project6 import train
+from project6 import evaluate, train
 from project6.yolo11n import inference
 
 
@@ -41,6 +41,24 @@ class Project6SmokeTests(unittest.TestCase):
             (root / 'labels/val/sample.txt').unlink()
             with self.assertRaises(FileNotFoundError):
                 train.validate_dataset(root)
+
+    def test_evaluation_requires_ground_truth_but_no_training_split_or_weights(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / 'images/test'
+            labels = root / 'labels/test'
+            images.mkdir(parents=True)
+            labels.mkdir(parents=True)
+            (root / 'classes.txt').write_text('stop\npedestrian\nrail\nblocked\n')
+            for stem in ('positive', 'background'):
+                self.assertTrue(cv2.imwrite(str(images / (stem + '.jpg')),
+                                            np.zeros((64, 64, 3), dtype=np.uint8)))
+            (labels / 'positive.txt').write_text('0 .5 .5 .25 .25\n')
+            args = evaluate.build_parser().parse_args(['--dataset', tmp, '--check-only'])
+            with self.assertRaises(FileNotFoundError):
+                evaluate.evaluate(args)
+            (labels / 'background.txt').touch()
+            self.assertEqual(evaluate.evaluate(args), {'images': 2, 'instances': 1})
 
     def test_inference_uses_shared_sign_control(self):
         class Detector:

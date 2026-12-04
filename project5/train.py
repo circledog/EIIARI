@@ -41,7 +41,7 @@ def darknet_config(template, classes, size, batches, subdivisions):
                               for i in range(1, len(parts), 2))
 
 
-def train_darknet(args, dataset, run, names):
+def train_darknet(args, dataset, run, names, include_test=True, existing_run=False):
     if not all((args.darknet, args.weights)):
         raise ValueError("YOLOv4 需要 --darknet 和 --weights")
     binary = args.darknet.resolve()
@@ -54,7 +54,7 @@ def train_darknet(args, dataset, run, names):
     cfg = run / (variant + ".cfg")
     cfg_text = darknet_config(template.read_text(), len(names), args.imgsz,
                               args.max_batches or max(2000 * len(names), 2000), args.subdivisions)
-    run.mkdir(parents=True)
+    run.mkdir(parents=True, exist_ok=existing_run)
     backup = run / "weights"
     backup.mkdir()
     cfg.write_text(cfg_text)
@@ -63,17 +63,22 @@ def train_darknet(args, dataset, run, names):
     # AlexeyAB Darknet maps /JPEGImages/ to /labels/ when resolving annotations.
     (run / "JPEGImages").symlink_to(dataset / "images", target_is_directory=True)
     (run / "labels").symlink_to(dataset / "labels", target_is_directory=True)
-    for split in ("train", "val", "test"):
+    splits = ("train", "val", "test") if include_test else ("train", "val")
+    for split in splits:
         images = sorted(p for p in (run / "JPEGImages" / split).iterdir() if p.is_file())
         if not images:
             raise ValueError("空的切分：" + split)
         (run / (split + ".txt")).write_text("\n".join(map(str, images)) + "\n")
-    for filename, split in (("obj.data", "val"), ("test.data", "test")):
+    data_files = [("obj.data", "val")]
+    if include_test:
+        data_files.append(("test.data", "test"))
+    for filename, split in data_files:
         (run / filename).write_text(
             "classes={}\ntrain={}\nvalid={}\nnames={}\nbackup={}\n".format(
                 len(names), run/"train.txt", run/(split+".txt"), names_path, backup))
     command = [str(binary), "detector", "train", str(run / "obj.data"), str(cfg),
-               str(weights), "-map", "-dont_show", "-gpus", args.device]
+               str(weights), "-map", "-dont_show"]
+    command += ["-nogpu"] if args.device == "cpu" else ["-gpus", args.device]
     print(shlex.join(command), flush=True)
     subprocess.run(command, cwd=run, check=True)
 

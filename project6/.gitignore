@@ -9,3 +9,5 @@ runs/
 *.pt
 *.log
 /yolo11n/test/
+
+/project6_車道標示/

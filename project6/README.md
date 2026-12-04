@@ -8,6 +8,7 @@
 | 程式入口、檔案與資料流 | [程式地圖](CODE_MAP.md) |
 | 函式與 Notebook 儲存格 | [函式地圖](FUNCTION_MAP.md) |
 | 模式切換、車控公式與調參 | [車控調參指南](CONTROL_TUNING.md) |
+| 選資料夾並檢查 YOLO 標註框 | [標註預覽 Notebook](YOLO_Label_Preview.ipynb) |
 
 ## 截止時間與評分
 
@@ -102,3 +103,21 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 ## Studio 車端介面
 
 Studio 提供定格拍照、選用目標點、分流儲存、資料集 ZIP、路牌辨識與單／雙前視點控制，以及車端 TensorRT 轉換。見 [操作步驟](../doc/PROJECT6_STUDIO.md)。
+
+## 選模型訓練與實拍測試
+
+車外訓練可用 `--model v4|v8|v11`，原來省略 `--model` 的指令仍預設 YOLO11n。YOLOv8 預設使用 `yolov8n.pt`。YOLOv4 使用 AlexeyAB Darknet，需要 `--darknet /path/to/darknet` 和起始 `--weights /path/to/yolov4.conv.137`，以 `--max-batches` 設訓練步數。YOLOv4 產出配對的 `yolov4.cfg` 與 `weights/yolov4_best.weights`（若沒有最佳權重則使用 final）。Notebook 原有名稱保留，訓練 UI 內選模型，末尾用「用已有權重評分」。
+
+實拍集解壓成與訓練資料集並列的 `project6/project6_車道標示/`。目錄內需要 `classes.txt`（依序 `stop`、`pedestrian`、`rail`、`blocked`）、`images/test/`，以及同檔名的 YOLO `labels/test/*.txt`。無路牌照片也要有空的標註檔，用以區分無目標與尚未標註。
+
+在電腦的訓練環境與 `project6/` 下執行：
+
+```bash
+python -m pip install pycocotools
+python evaluate.py --dataset 'project6_車道標示' --check-only
+python evaluate.py --dataset 'project6_車道標示' --model v11 --weights runs/project6/road11_aug/weights/best.pt --device 0
+```
+
+YOLOv8 改成 `--model v8` 並指定其四類 `.pt` 權重。YOLOv4 用 `--model v4 --weights /path/to/yolov4_best.weights --cfg /path/to/yolov4.cfg`，在 CPU 用 OpenCV 4.x 評分。如果目前的 OpenCV 已升到 5.x，請在此環境安裝 `opencv-python<5`。Darknet 權重缺少類別名稱，訓練時的 ID 順序須與 Project 6 一致。
+
+評分只載入現有模型，在 `images/test` 上推論。報告包含整體與各類的 COCO AP50、AP50–95，及 IoU 0.50、預設信心值 0.25 下的 precision、recall。各類沒有正樣本時 AP 和 recall 為空值。可用 `--output runs/evaluation.json` 存報告。這個評分入口在車外執行，車端控制與 TensorRT 部署目前沿用 YOLO11n 介面。

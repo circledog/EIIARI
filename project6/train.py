@@ -1,4 +1,4 @@
-"""Validate an extracted dataset, train YOLO11n, and export Nano-compatible ONNX."""
+"""Validate an extracted dataset, train YOLOv4, YOLOv8 or YOLO11, and export Nano-compatible ONNX."""
 
 import argparse
 import json
@@ -21,7 +21,7 @@ CLASS_NAMES = Path(__file__).with_name('classes.txt').read_text(encoding='utf-8'
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.bmp', '.webp', '.tif', '.tiff'}
 
 
-def validate_dataset(root):
+def validate_dataset(root, splits=('train', 'val')):
     root = Path(root)
     split_images = {}
     classes_file = root / 'classes.txt'
@@ -29,10 +29,10 @@ def validate_dataset(root):
         names = [s.strip() for s in classes_file.read_text(encoding='utf-8-sig').splitlines() if s.strip()]
         if names != CLASS_NAMES:
             raise ValueError('classes.txt 與教材類別順序不同，請先確認標註 ID。')
-    for split in ('train', 'val'):
+    for split in splits:
         image_dir = root / 'images' / split
         label_dir = root / 'labels' / split
-        images = sorted(p for p in image_dir.rglob('*') if p.suffix.lower() in IMAGE_EXTENSIONS)
+        images = sorted(p for p in image_dir.rglob('*') if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
         if not images or not label_dir.is_dir():
             raise ValueError('缺少 ' + split + ' 的影像或標註資料夾。')
         for image_path in images:
@@ -138,10 +138,6 @@ def augment(root, images, aug_root, settings):
 
 
 def train(args):
-    import torch
-    import ultralytics
-    from ultralytics import YOLO
-
     dataset = Path(args.dataset).expanduser().resolve()
     if min(args.epochs, args.batch) < 1 or args.workers < 0:
         raise ValueError('Epochs and batch must be positive; workers must be nonnegative.')
@@ -157,6 +153,14 @@ def train(args):
         'blur_lengths': list(args.blur_lengths), 'seed': args.seed,
         'motion_kernel': 'project4_line',
     }
+    if args.model == 'v4':
+        return train_v4(args, dataset, images, run, settings)
+    if args.darknet:
+        raise ValueError('--darknet 僅用於 YOLOv4。')
+    import torch
+    import ultralytics
+    from ultralytics import YOLO
+
     if args.resume:
         if not last.is_file():
             raise FileNotFoundError(last)
@@ -196,7 +200,7 @@ def train(args):
             model.ckpt['train_args']['data'] = str(config_file)
             model.train(resume=True, data=str(config_file), device=args.device)
         else:
-            model = YOLO(args.weights)
+            model = YOLO(args.weights or {'v8': 'yolov8n.pt', 'v11': 'yolo11n.pt'}[args.model])
             model.train(data=str(config_file), epochs=args.epochs, imgsz=320,
                         batch=args.batch, device=args.device, workers=args.workers,
                         project=str(output), name=args.name, exist_ok=True,
@@ -212,12 +216,72 @@ def train(args):
     return best
 
 
+def train_v4(args, dataset, images, run, settings):
+    # The Project 5 helper is a sibling package for both CLI and notebooks.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    try:
+        from project5.train import train_darknet
+    finally:
+        sys.path.pop(0)
+
+    if args.resume or args.export:
+        raise ValueError('YOLOv4 輸出 Darknet 權重，請取消接續訓練及 ONNX 匯出。')
+    if args.max_batches < 10:
+        raise ValueError('--max-batches 至少為 10。')
+    if not args.darknet or not args.weights:
+        raise ValueError('YOLOv4 需要 --darknet 和 --weights。')
+    args.darknet = args.darknet.expanduser().resolve()
+    args.weights = Path(args.weights).expanduser().resolve()
+    template = args.darknet.parent / 'cfg/yolov4-custom.cfg'
+    for path in (args.darknet, args.weights, template):
+        if not path.is_file():
+            raise FileNotFoundError(path)
+    args.imgsz = 320
+    run.mkdir(parents=True, exist_ok=False)
+    prepared = run / 'prepared'
+    for split, paths in images.items():
+        image_dir = prepared / 'images' / split
+        label_dir = prepared / 'labels' / split
+        image_dir.mkdir(parents=True, exist_ok=False)
+        label_dir.mkdir(parents=True)
+        for index, source in enumerate(paths):
+            relative = source.relative_to(dataset / 'images' / split)
+            stem = 'source_{:08d}'.format(index)
+            staged = image_dir / (stem + '.jpg')
+            if source.suffix.lower() in ('.jpg', '.jpeg'):
+                staged.symlink_to(source)
+            elif not cv2.imwrite(str(staged), cv2.imread(str(source))):
+                raise OSError('無法轉換 Darknet 圖片：' + str(source))
+            (label_dir / (stem + '.txt')).symlink_to(
+                (dataset / 'labels' / split / relative).with_suffix('.txt'))
+    if settings['enabled']:
+        augmented = prepared / 'augmented'
+        augmented.mkdir()
+        augment(dataset, images['train'], augmented, settings)
+        for folder in ('images', 'labels'):
+            for path in (augmented / folder).iterdir():
+                path.rename(prepared / folder / 'train' / path.name)
+    (run / 'augmentation.json').write_text(json.dumps(settings, indent=2), encoding='utf-8')
+    train_darknet(args, prepared, run, CLASS_NAMES, include_test=False, existing_run=True)
+    best = run / 'weights/yolov4_best.weights'
+    if best.is_file():
+        return best
+    final = run / 'weights/yolov4_final.weights'
+    if not final.is_file():
+        raise FileNotFoundError(final)
+    return final
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset', required=True, help='Extracted YOLO dataset folder')
     parser.add_argument('--output', default='runs/project6', help='Parent directory for run outputs')
     parser.add_argument('--name', default='road11_aug')
-    parser.add_argument('--weights', default='yolo11n.pt')
+    parser.add_argument('--model', choices=('v4', 'v8', 'v11'), default='v11')
+    parser.add_argument('--weights', help='Starting .pt or (v4) Darknet .weights')
+    parser.add_argument('--darknet', type=Path, help='AlexeyAB Darknet binary for v4')
+    parser.add_argument('--max-batches', type=int, default=8000, help='Darknet v4 iterations')
+    parser.add_argument('--subdivisions', type=int, choices=(8, 16, 32, 64), default=16)
     parser.add_argument('--epochs', type=int, default=100)
     parser.add_argument('--batch', type=int, default=8)
     parser.add_argument('--workers', type=int, default=2)

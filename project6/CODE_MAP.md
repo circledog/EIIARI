@@ -34,3 +34,8 @@ Nano 相機 BGR → TensorRT 路牌框／車控類別 ID ───────�
 | `augmentation.py` | `train.py` 的 `project4_motion_kernel`。舊設定缺少 `motion_kernel` 時使用旋轉線核 |
 | `preprocessing.py` | 推論面板可選 `project4_tape` 遮罩 |
 | `LatestSlot`、`DisplayWorker` | 背景限速預覽與最新影格交接 |
+
+- `train.py` 訓練 YOLOv4、YOLOv8、YOLO11。YOLOv4 共用 `project5/train.py` 的 Darknet 訓練入口。
+- `evaluate.py` 載入獨立 test split、推論並計算 COCO 指標。Notebook 透過 `evaluation_ui.py` 呼叫同一評分入口。
+
+- `YOLO_Label_Preview.ipynb` 呼叫 `label_preview.py` 瀏覽資料夾及預覽 YOLO 框。
