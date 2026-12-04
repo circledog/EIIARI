@@ -25,6 +25,7 @@ Python 3.6 compatible (runs on the Jetson Nano).
 """
 import json
 import logging
+import math
 import os
 
 import tornado.template
@@ -196,6 +197,12 @@ class LoginHandler(BaseHandler):
         # Form without an error
         self.render("login.html", error=None, next_url=self.get_argument("next", "/"))
 
+    def render_cooldown(self, wait, next_url):
+        seconds = math.ceil(wait)
+        self.set_status(429)
+        self.set_header("Retry-After", str(seconds))
+        self.render("login.html", error="locked", wait=seconds, next_url=next_url)
+
     # Check the password
     def post(self):
         # Client address (lockout key)
@@ -210,11 +217,7 @@ class LoginHandler(BaseHandler):
         wait = self.studio.lockout.check(addr)
         # Refuse while locked
         if wait > 0:
-            # Too many requests
-            self.set_status(429)
-            # Form with the waiting time
-            self.render("login.html", error="locked", wait=int(wait + 1), next_url=next_url)
-            # Done
+            self.render_cooldown(wait, next_url)
             return
         # Check the password
         if auth.verify_password(self.get_argument("password", ""), self.studio.cfg.get("password")):
@@ -229,9 +232,12 @@ class LoginHandler(BaseHandler):
             # Done
             return
         # Count the failure
-        self.studio.lockout.fail(addr)
-        # Server log
+        wait = self.studio.lockout.fail(addr)
         log.warning("failed login from %s", addr)
+        if wait:
+            log.warning("login cooldown started for %s", addr)
+            self.render_cooldown(wait, next_url)
+            return
         # Forbidden
         self.set_status(403)
         # Form with the error

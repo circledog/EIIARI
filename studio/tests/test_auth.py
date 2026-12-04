@@ -49,6 +49,18 @@ class PasswordTest(unittest.TestCase):
         # Open
         self.assertEqual(lock.check("1.2.3.4"), 0)
 
+    def test_expired_failures_do_not_count(self):
+        now = [100.0]
+        lock = auth.Lockout(clock=lambda: now[0])
+        lock.fail("1.2.3.4")
+        now[0] += auth.FAILURE_WINDOW_SECONDS - 1
+        for _ in range(3):
+            lock.fail("1.2.3.4")
+        now[0] += 1
+        self.assertEqual(lock.fail("1.2.3.4"), 0)
+        self.assertEqual(lock.fail("1.2.3.4"), auth.LOCK_SECONDS)
+
+
 
 # HTTP behaviour
 class LoginHttpTest(StudioTestCase):
@@ -84,14 +96,20 @@ class LoginHttpTest(StudioTestCase):
 
     # Five wrong passwords lock the address, even for the right one
     def test_lockout_http(self):
-        # Five failures
-        for _ in range(5):
-            # Wrong password
-            self.login("wrong-wrong")
-        # Right password while locked
-        r = self.login(PASSWORD)
-        # Too many requests
-        self.assertEqual(r.code, 429)
+        now = [100.0]
+        self.studio.lockout.clock = lambda: now[0]
+        for _ in range(4):
+            self.assertEqual(self.login("wrong-wrong").code, 403)
+        response = self.login("wrong-wrong")
+        self.assertEqual(response.code, 429)
+        self.assertEqual(response.headers["Retry-After"], "60")
+        self.assertIn("60 秒後再試".encode(), response.body)
+        now[0] += 1
+        response = self.login(PASSWORD)
+        self.assertEqual(response.code, 429)
+        self.assertEqual(response.headers["Retry-After"], "59")
+        now[0] += 59
+        self.assertEqual(self.login(PASSWORD).code, 302)
 
     # A changed cookie is not accepted
     def test_tampered_cookie(self):

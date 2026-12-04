@@ -12,7 +12,7 @@
   {% module xsrf_form_html() %}
   <input type="hidden" name="next" value="{{ next_url }}">
   <label>密碼 <input type="password" name="password" autofocus autocomplete="current-password"></label>
-  {% if error == 'wrong' %}<p class="err">密碼錯誤。連續錯 5 次會鎖 1 分鐘。</p>{% end %}
+  {% if error == 'wrong' %}<p class="err">密碼錯誤。同一來源在 5 分鐘內錯 5 次，須等 60 秒再試。</p>{% end %}
   {% if error == 'locked' %}<p class="err">錯太多次，請 {{ wait }} 秒後再試。</p>{% end %}
   <button class="primary">登入</button>
 </form>
