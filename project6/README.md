@@ -8,6 +8,7 @@
 | 程式入口、檔案與資料流 | [程式地圖](CODE_MAP.md) |
 | 函式與 Notebook 儲存格 | [函式地圖](FUNCTION_MAP.md) |
 | 模式切換、車控公式與調參 | [車控調參指南](CONTROL_TUNING.md) |
+| 選資料夾並檢查 YOLO 標註框 | [標註預覽 Notebook](YOLO_Label_Preview.ipynb) |
 
 ## 截止時間與評分
 
@@ -69,8 +70,8 @@
 | `stop` | 停約 2 秒後恢復循線；同類觸發後 10 秒內不再觸發 | 待測 |
 | `pedestrian` | 觸發時，輪速記錄約為同畫面循線計算值的 70% | 待測 |
 | `rail` | 停約 5 秒後恢復循線；同類觸發後 10 秒內不再觸發 | 待測 |
-| `blocked` 與多牌同框 | 達門檻的 `blocked` 優先，即使正處於停車計時也停車並退出；其他可觸發路牌取框最寬者 | 待測 |
-| 小框與門檻 | 換算為 416 像素畫面寬後，`rail` 須大於 30 px，其餘大於 50 px 才觸發 | 待測 |
+| `blocked` 與多牌同框 | 達門檻的 `blocked` 優先，即使正處於停車計時也停車並退出；其他可觸發路牌取最長邊分數最高者 | 待測 |
+| 小框與門檻 | 分數為 416 × max(框寬, 框高) ÷ 畫面寬度，四類須大於共用門檻才觸發，預設 50 px | 待測 |
 | 手動停止與鏡頭逾時 | 按「停止馬達」後馬達停止；影格超過 2 秒未更新時停止行駛 | 待測 |
 
 DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 秒，以及道路封閉後結束。另存全景影片和車控畫面，確保路牌與車輛動作能在證據中對應。若一次連跑受場地限制，分段錄製並記下各段測試條件與時間碼。
@@ -93,7 +94,7 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 | --- | --- |
 | `Project6_路牌辨識與走直線_YOLO11n.pptx` | 課程流程、部署建議、評分、截止時間與報告格式 |
 | `路標.docx` | 四種路牌圖樣。圖樣排列依序是 stop、rail、pedestrian、blocked |
-| `JetBot_Data_Collection.ipynb` | JetBot 鏡頭預覽、手動拍照與同次採集的存圖 |
+| `JetBot_Data_Collection.ipynb` | CSI 鏡頭預覽、拍照定格及選用目標點，依有無標點分流存檔 |
 | `YOLO11n_Colab_Training_project6.ipynb` | 資料檢查、訓練、權重保存與 ONNX 匯出 |
 | `yolo11n.zip` | 教材原始部署範例。實作入口為 `project6/yolo11n/` |
 
@@ -102,3 +103,23 @@ DEMO 依序展示直線循線、行人減速、停車 2 秒、平交道停車 5 
 ## Studio 車端介面
 
 Studio 提供定格拍照、選用目標點、分流儲存、資料集 ZIP、路牌辨識與單／雙前視點控制，以及車端 TensorRT 轉換。見 [操作步驟](../doc/PROJECT6_STUDIO.md)。
+
+## 選模型訓練與實拍測試
+
+車外訓練可用 `--model v4|v8|v11`，原來省略 `--model` 的指令仍預設 YOLO11n。YOLOv8 預設使用 `yolov8n.pt`。YOLOv4 使用 AlexeyAB Darknet，需要 `--darknet /path/to/darknet` 和起始 `--weights /path/to/yolov4.conv.137`，以 `--max-batches` 設訓練步數。YOLOv4 產出配對的 `yolov4.cfg` 與 `weights/yolov4_best.weights`（若沒有最佳權重則使用 final）。訓練 Notebook 內可選模型。評分請開啟 [YOLO_Evaluation.ipynb](YOLO_Evaluation.ipynb)，依序選擇訓練紀錄與其 `weights/` 內的權重檔。Notebook 掃描專案根目錄及 `project6/` 下的 `runs/project6/`。
+
+實拍集解壓成與訓練資料集並列的 `project6/project6_車道標示/`。目錄內需要 `classes.txt`（依序 `stop`、`pedestrian`、`rail`、`blocked`）、`images/test/`，以及同檔名的 YOLO `labels/test/*.txt`。無路牌照片也要有空的標註檔，用以區分無目標與尚未標註。
+
+在電腦的訓練環境與 `project6/` 下執行：
+
+```bash
+python -m pip install pycocotools
+python evaluate.py --dataset 'project6_車道標示' --check-only
+python evaluate.py --dataset 'project6_車道標示' --model v11 --weights runs/project6/road11_aug/weights/best.pt --device 0
+```
+
+YOLOv8 改成 `--model v8` 並指定其四類 `.pt` 權重。YOLOv4 用 `--model v4 --weights /path/to/yolov4_best.weights --cfg /path/to/yolov4.cfg`，在 CPU 用 OpenCV 4.x 評分。如果目前的 OpenCV 已升到 5.x，請在此環境安裝 `opencv-python<5`。Darknet 權重缺少類別名稱，訓練時的 ID 順序須與 Project 6 一致。
+
+評分只載入現有模型，在 `images/test` 上推論。報告包含整體與各類的 COCO AP50、AP50–95，及 IoU 0.50、預設信心值 0.25 下的 precision、recall。各類沒有正樣本時 AP 和 recall 為空值。可用 `--output runs/evaluation.json` 存報告。這個評分入口在車外執行，車端控制與 TensorRT 部署目前沿用 YOLO11n 介面。
+
+評分另列逐張車控選牌結果。標註和預測都套用最長邊尺寸門檻及封閉牌優先規則，預測另外套用信心門檻。推論與評分 Notebook 都可調「路牌尺寸門檻」，CLI 對應 `--sign-size-threshold`。推論行駛時滑桿放開後於下一個處理影格生效。降低門檻會讓較小的框也能觸發。每張照片獨立評分。停車計時與冷卻須用連續影像或實車驗證。

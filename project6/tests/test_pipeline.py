@@ -7,7 +7,7 @@ import unittest
 import cv2
 import numpy as np
 
-from project6 import train
+from project6 import evaluate, train
 from project6.yolo11n import inference
 
 
@@ -42,6 +42,66 @@ class Project6SmokeTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 train.validate_dataset(root)
 
+    def test_evaluation_requires_ground_truth_but_no_training_split_or_weights(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / 'images/test'
+            labels = root / 'labels/test'
+            images.mkdir(parents=True)
+            labels.mkdir(parents=True)
+            (root / 'classes.txt').write_text('stop\npedestrian\nrail\nblocked\n')
+            for stem in ('positive', 'background'):
+                self.assertTrue(cv2.imwrite(str(images / (stem + '.jpg')),
+                                            np.zeros((64, 64, 3), dtype=np.uint8)))
+            (labels / 'positive.txt').write_text('0 .5 .5 .25 .25\n')
+            args = evaluate.build_parser().parse_args(['--dataset', tmp, '--check-only'])
+            with self.assertRaises(FileNotFoundError):
+                evaluate.evaluate(args)
+            (labels / 'background.txt').touch()
+            self.assertEqual(evaluate.evaluate(args), {'images': 2, 'instances': 1})
+
+    def test_evaluation_matches_controller_sign_priority_and_thresholds(self):
+        def box(image_id, cls, width, height=20, score=0.9):
+            return dict(image_id=image_id, category_id=cls, bbox=[0, 0, width, height], score=score)
+
+        images = [dict(id=i, file_name=f'{i}.jpg', width=832) for i in range(1, 5)]
+        annotations = [
+            box(1, 0, 200), box(1, 3, 105),
+            box(2, 0, 140, 80), box(2, 1, 150), box(2, 3, 100),
+            box(3, 2, 20, 101),
+        ]
+        predictions = [
+            box(1, 3, 105),
+            box(2, 1, 150), box(2, 3, 110, score=0.2),
+            box(3, 2, 20, 100), box(4, 3, 101),
+        ]
+        result = evaluate.score_sign_decisions(
+            dict(images=images, annotations=annotations), predictions, 0.25)
+        self.assertEqual([(row['expected'], row['predicted']) for row in result['images']],
+                         [('blocked', 'blocked'), ('pedestrian', 'pedestrian'),
+                          ('rail', 'none'), ('none', 'blocked')])
+        self.assertEqual(result['accuracy'], 0.5)
+        self.assertAlmostEqual(result['recall'], 2 / 3)
+        self.assertEqual(result['classes']['stop'], dict(expected=0, tp=0, fn=0, recall=None))
+        self.assertEqual(result['classes']['rail'], dict(expected=1, tp=0, fn=1, recall=0.0))
+        self.assertEqual(result['blocked_correct'], 1)
+        self.assertEqual(result['blocked_false_positives'], 1)
+
+    def test_evaluation_distinguishes_no_detection_from_rejected_detections(self):
+        images = [dict(id=i, file_name=f'{i}.jpg', width=416) for i in range(1, 4)]
+        predictions = [
+            dict(image_id=1, category_id=1, bbox=[0, 0, 20, 50], score=.9),
+            dict(image_id=2, category_id=1, bbox=[0, 0, 20, 80], score=.2),
+        ]
+        report = evaluate.score_sign_decisions(dict(images=images, annotations=[]), predictions, .3)
+        small, low_confidence, absent = report['images']
+        self.assertEqual([row['predicted'] for row in report['images']], ['none'] * 3)
+        self.assertEqual(small['detected_signs'], ['pedestrian'])
+        self.assertTrue(low_confidence['below_confidence'])
+        self.assertEqual(absent['detected_signs'], [])
+        self.assertFalse(absent['below_confidence'])
+        self.assertEqual(report['accuracy'], 1.0)
+
     def test_inference_uses_shared_sign_control(self):
         class Detector:
             def detect(self, frame, confidence):
@@ -51,7 +111,13 @@ class Project6SmokeTests(unittest.TestCase):
         frame = np.zeros((416, 416, 3), dtype=np.uint8)
         results = processor.inspect(frame)
         self.assertEqual(processor.render(frame, results).shape, frame.shape)
-        self.assertEqual(processor.motors(416, results, 'dual', inference.TUNING_DEFAULTS),
+        settings = dict(inference.TUNING_DEFAULTS, sign_size_threshold=70)
+        _, _, status = processor.motors(416, results, 'dual', settings)
+        self.assertNotEqual(status, 'blocked')
+        self.assertEqual(processor.sign_status(416, results, settings, status), '道路封閉（未過尺寸門檻）')
+        self.assertEqual(processor.sign_status(416, ([], [], [], []), settings, status), '未偵測')
+        settings['sign_size_threshold'] = 69
+        self.assertEqual(processor.motors(416, results, 'dual', settings),
                          (0, 0, 'blocked'))
         parsed = inference.build_parser().parse_args(
             ['--environment', 'local', '--model', 'best.pt', '--image', 'sample.jpg'])
@@ -60,12 +126,14 @@ class Project6SmokeTests(unittest.TestCase):
     def test_notebook_code_parses(self):
         root = Path(train.__file__).parent
         for path in (root / 'YOLO11n_Colab_Training_project6.ipynb',
+                     root / 'YOLO_Evaluation.ipynb', root / 'JetBot_Data_Collection.ipynb',
                      root / 'yolo11n/project6.ipynb'):
             with self.subTest(notebook=path):
                 for cell in json.loads(path.read_text())['cells']:
                     if cell['cell_type'] == 'code':
                         ast.parse(''.join(cell['source']),
-                                  feature_version=(3, 6) if path.parent.name == 'yolo11n' else None)
+                                  feature_version=(3, 6) if path.parent.name == 'yolo11n'
+                                  or path.name == 'JetBot_Data_Collection.ipynb' else None)
 
 
 if __name__ == '__main__':

@@ -44,8 +44,8 @@ python3 -c 'from jetcam.usb_camera import USBCamera'
 ## 2. 在 JetBot 拍攝，在電腦標註
 
 1. 依[路牌對照表](README.md#1-蒐集標註與切分)準備四類路牌及無路牌背景。
-2. 在 JetBot Jupyter 開啟 `project6/JetBot_Data_Collection.ipynb`，由上往下執行三節。USB 裝置預設 `USB_DEVICE=0`，其他鏡頭按實際裝置調整。
-3. 預覽出現後，以不同距離、方向、光線和背景按「蒐集一張」。可用不同的 `SAVE_DIR` 分批存檔。拍完按「停止攝影機」，從 Jupyter 下載照片到電腦。
+2. 在 JetBot Jupyter 開啟 `project6/JetBot_Data_Collection.ipynb`，確認 CSI 鏡頭的 `SENSOR_ID`（預設 0）後執行 **Run All**。可調整 `SAVE_DIR` 分批採集。
+3. 在不同距離、方向、光線和背景按「拍照」。收集路牌照片後按「存為無標點」，到 `photos/without_target/` 取圖。需要記錄車道目標點時，先點照片或用 X/Y 欄位標點，再按「存為有標點」，照片會寫到 `photos/with_target/`。拍完按「停止攝影機」。
 4. 在電腦開啟 LabelImg，選 **YOLO** 格式，用本目錄 `classes.txt` 的順序建立四類。使用可讀入預定義類別檔的 LabelImg 版本時，也可將它指定為類別檔。依模型 ID 0 到 3 依序為 `stop`、`pedestrian`、`rail`、`blocked`。
 5. 以拍攝批次分到 `labeled/train/` 和 `labeled/val/`，兩邊都要有四類。每張圖片和同名 `.txt` 放在相同資料夾。無路牌圖需建立同名空 `.txt`。保留另一批場景給實車測試。
 

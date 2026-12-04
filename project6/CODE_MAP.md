@@ -4,8 +4,7 @@
 
 | 工作 | 先讀 | 接著查 |
 | --- | --- | --- |
-| 採集影像 | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) 第 1–3 節 | USB 用 OpenCV、CSI 用 JetBot Camera。採集器寫入 `dataset/`，在電腦手動標註與切分 |
-| CSI 獨立拍照 | [JetBot_Photo_UI.ipynb](JetBot_Photo_UI.ipynb) | 定格／選用標點，輸出 `photos/{with_target,without_target}/` |
+| 採集影像 | [JetBot_Data_Collection.ipynb](JetBot_Data_Collection.ipynb) | CSI 即時預覽、拍照定格及選用標點。輸出至 `photos/{with_target,without_target}/` |
 | 檢查標註與打包 | [prepare_dataset.py](prepare_dataset.py) | [classes.txt](classes.txt) 定義模型 ID，輸出 `road_signs.zip` |
 | 驗證、增強、訓練與接續 | [train.py](train.py) | [訓練 Notebook](YOLO11n_Colab_Training_project6.ipynb) 提供環境及已解壓目錄選擇 |
 | ONNX 與 TensorRT | [yolo_to_onnx.py](yolo11n/yolo/yolo_to_onnx.py) | [工作清單第 4 節](USER_CHECKLIST.md#4-把模型放到-nano建立並測試引擎) |
@@ -34,3 +33,8 @@ Nano 相機 BGR → TensorRT 路牌框／車控類別 ID ───────�
 | `augmentation.py` | `train.py` 的 `project4_motion_kernel`。舊設定缺少 `motion_kernel` 時使用旋轉線核 |
 | `preprocessing.py` | 推論面板可選 `project4_tape` 遮罩 |
 | `LatestSlot`、`DisplayWorker` | 背景限速預覽與最新影格交接 |
+
+- `train.py` 訓練 YOLOv4、YOLOv8、YOLO11。YOLOv4 共用 `project5/train.py` 的 Darknet 訓練入口。
+- `evaluate.py` 載入獨立 test split、推論並計算 COCO 指標。`YOLO_Evaluation.ipynb` 直接呼叫同一評分入口。
+
+- `YOLO_Label_Preview.ipynb` 呼叫 `label_preview.py` 瀏覽資料夾及預覽 YOLO 框。
