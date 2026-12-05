@@ -53,9 +53,10 @@ class BrowserPagesTest(unittest.TestCase):
     # Start a server, run the script, check every page
     def test_pages(self):
         # Temporary studio home
-        home = tempfile.mkdtemp(prefix="studio-browser-")
+        home = tempfile.TemporaryDirectory(prefix="studio-browser-")
+        self.addCleanup(home.cleanup)
         # Environment of the server
-        env = dict(os.environ, STUDIO_HOME=home)
+        env = dict(os.environ, STUDIO_HOME=home.name)
         # Password
         subprocess.run([sys.executable, "-m", "studio", "set-password", "--stdin"], cwd=REPO, env=env,
                        input=b"browser-test\n", check=True, stdout=subprocess.DEVNULL)
@@ -90,6 +91,7 @@ class BrowserPagesTest(unittest.TestCase):
             server.terminate()
             # Wait for it
             server.wait(20)
+        self.assertEqual(out.returncode, 0, out.stdout.decode()[-2000:])
         # One JSON line per page
         pages = [json.loads(l) for l in out.stdout.decode().splitlines() if l.startswith("{")]
         # Print for the HANDOFF record
@@ -98,6 +100,12 @@ class BrowserPagesTest(unittest.TestCase):
         self.assertEqual(len(pages), 10, out.stdout.decode()[-2000:])
         # No JavaScript errors anywhere
         self.assertEqual([(p["path"], p["errors"]) for p in pages if p["errors"]], [])
+        for page in pages:
+            info = page["info"]
+            if "after_stop" in info:
+                with self.subTest(path=page["path"]):
+                    self.assertEqual(info["state"], "執行中", info)
+                    self.assertEqual(info["after_stop"], "已停止", info)
         # Pages by path
         by = dict((p["path"], p["info"]) for p in pages)
         # Home: all six tasks, resource line filled

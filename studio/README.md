@@ -44,7 +44,12 @@ sudo bash studio/deploy/install.sh
 cd studio/tests && python3 -m unittest discover -s .
 ```
 
-要執行既有 jsdom 頁面測試，先從 repo 根目錄執行 `npm install --prefix studio/tests/browser`。
+CI 也會用 Node.js 22 與 jsdom 測試 10 個頁面，並驗證假相機任務可啟動和停止。從 repo 根目錄單獨執行這項測試：
+
+```bash
+npm install --prefix studio/tests/browser
+python3 -m unittest discover -s studio/tests -p test_pages_browser.py -v
+```
 
 ### Project 6 冒煙測試
 

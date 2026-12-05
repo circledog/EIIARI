@@ -75,9 +75,8 @@ const txt = (w, id) => (w.document.getElementById(id) || {}).textContent;
       const extra = { drive_check: () => txt(w, "video-stats"), lane_follow: () => w.document.getElementById("lf-model").options.length + " models, stats: " + txt(w, "lf-stats").slice(0, 60),
         p6_capture: () => txt(w, "p6-empty"),
         navigate: () => txt(w, "nv-labels") + " | " + txt(w, "nv-stats").slice(0, 50), search: () => txt(w, "sr-status") + " | targets: " + txt(w, "tg-list").slice(0, 40) }[t]();
-      // live param change through the form (first live numeric field)
       w.document.getElementById("stop").click();
-      for (let i = 0; i < 50 && txt(w, "state") === "執行中"; i++) await sleep(200);
+      for (let i = 0; i < 50 && txt(w, "state") !== "已停止"; i++) await sleep(200);
       return { fields, state, link, tel, extra, after_stop: txt(w, "state"), events: w.document.querySelectorAll("#events li").length };
     }, 1000));
   }
