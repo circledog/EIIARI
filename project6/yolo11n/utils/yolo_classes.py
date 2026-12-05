@@ -1,7 +1,8 @@
-"""Road-sign names, retaining the original get_cls_dict interface."""
+"""Road-sign classes and defaults shared by detection and control."""
 
 CLASSES_LIST = ['stop', 'pedestrian', 'rail', 'blocked']
 CONTROL_CLASS_MAP = (0, 2, 1, 3)
+SIGN_SIZE_THRESHOLD = 50.0  # At a reference width of 416 px.
 
 
 def get_cls_dict(category_num=4, class_map=None):

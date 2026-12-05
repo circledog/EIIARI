@@ -19,6 +19,7 @@ jobs:
       - run: python -m unittest discover -s project6/tests -v
       - run: python -m unittest discover -s studio/tests -p test_p6.py -v
       - run: python -m unittest discover -s studio/tests -p test_auth.py -v
+      - run: python -m unittest discover -s studio/tests -p test_jobs.py -k ImportBudgetTest -v
       - name: Install CPU PyTorch for the lane-follow smoke test
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
       - uses: actions/setup-node@v4

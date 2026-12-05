@@ -5,8 +5,10 @@ import numpy as np
 
 if __package__:
     from .utils.lane_mask import DEFAULT_PARAMS as TAPE_DEFAULTS, lane_mask
+    from .utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD
 else:
     from utils.lane_mask import DEFAULT_PARAMS as TAPE_DEFAULTS, lane_mask
+    from utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD
 
 WORK_WIDTH, WORK_HEIGHT = 640, 480
 LOOKAHEAD_FRACTION = 0.8
@@ -71,7 +73,6 @@ CONTROL_SETTINGS = {"formula": "teammate"}
 SLOW_FACTOR = 0.70
 STOP_SECONDS, RAIL_SECONDS = 2.0, 5.0
 SIGN_COOLDOWN = 10.0
-SIGN_SIZE_THRESHOLD = 50.0  # At a reference width of 416 px.
 
 def lane_motor_values(lines, controller, now, far_fraction=None):
     center = lane_center(lines)

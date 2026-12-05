@@ -1,7 +1,7 @@
 """Project 6 road-sign detection and lane following."""
 
 from project6.yolo11n.control import DEFAULTS
-from project6.yolo11n.road import SIGN_SIZE_THRESHOLD
+from project6.yolo11n.utils.yolo_classes import SIGN_SIZE_THRESHOLD
 from project6.yolo11n.control_dual import DUAL_DEFAULTS
 
 RANGES = {
