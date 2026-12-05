@@ -2,7 +2,7 @@
 
 Starts ``python3 -m studio`` with a temporary home and the dummy camera, then
 runs ``browser/pages.js`` with Node. Skipped when ``node`` or the ``jsdom``
-package is not available (``cd studio/tests/browser && npm install``, or set
+package is not available (``cd studio/tests/browser && npm ci``, or set
 NODE_PATH to a folder containing jsdom).
 """
 import json
@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from urllib.request import urlopen
 
 # Test helpers (import path)
 from _base import REPO
@@ -48,7 +49,7 @@ def free_port():
 
 
 # Pages in jsdom
-@unittest.skipUnless(have_jsdom(), "node / jsdom not installed (cd studio/tests/browser && npm install)")
+@unittest.skipUnless(have_jsdom(), "node / jsdom not installed (cd studio/tests/browser && npm ci)")
 class BrowserPagesTest(unittest.TestCase):
     # Start a server, run the script, check every page
     def test_pages(self):
@@ -68,22 +69,19 @@ class BrowserPagesTest(unittest.TestCase):
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # Run the check, always stop the server
         try:
-            # Wait for the port
-            deadline = time.time() + 30
-            # Until it accepts connections
-            while time.time() < deadline:
-                # Try to connect
+            base_url = "http://127.0.0.1:%d" % port
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if server.poll() is not None:
+                    self.fail("Studio exited during startup with code %s" % server.returncode)
                 try:
-                    # Connected: ready
-                    socket.create_connection(("127.0.0.1", port), timeout=1).close()
-                    # Done waiting
-                    break
-                # Not yet
+                    with urlopen(base_url + "/healthz", timeout=1):
+                        break
                 except OSError:
-                    # Wait
                     time.sleep(0.2)
-            # Run the browser script
-            out = subprocess.run(["node", "pages.js", "http://127.0.0.1:%d" % port, "browser-test"], cwd=HERE,
+            else:
+                self.fail("Studio did not respond to /healthz within 30 seconds")
+            out = subprocess.run(["node", "pages.js", base_url, "browser-test"], cwd=HERE,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
         # Stop the server
         finally:

@@ -64,6 +64,16 @@ class PasswordTest(unittest.TestCase):
 
 # HTTP behaviour
 class LoginHttpTest(StudioTestCase):
+    def test_liveness_without_login(self):
+        response = self.fetch("/healthz", follow_redirects=False)
+        self.assertEqual(response.code, 200)
+        self.assertEqual(response.body, b'{"status": "ok"}')
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertNotIn("Set-Cookie", response.headers)
+        response = self.fetch("/healthz", method="HEAD", follow_redirects=False)
+        self.assertEqual(response.code, 200)
+        self.assertEqual(response.body, b"")
+
     # Pages redirect, the API answers 401
     def test_requires_login(self):
         # No cookies

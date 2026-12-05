@@ -288,6 +288,15 @@ class TaskPageHandler(BaseHandler):
 
 
 # Status API
+class HealthHandler(BaseHandler):
+    """Process liveness for local checks and reverse proxies."""
+
+    def get(self):
+        self.write_json({"status": "ok"})
+
+    head = get
+
+
 class StatusApi(BaseHandler):
     # Resources, runner, jobs
     @api_auth
@@ -519,6 +528,7 @@ def make_app(studio, debug=False):
     # Core routes
     routes = [
         (r"/login", LoginHandler, a), (r"/logout", LogoutHandler, a), (r"/", IndexHandler, a),
+        (r"/healthz", HealthHandler, a),
         (r"/task/([a-z0-9_]+)", TaskPageHandler, a),
         (r"/api/status", StatusApi, a), (r"/api/tasks", TasksApi, a),
         (r"/api/tasks/([a-z0-9_]+)", TaskApi, a),

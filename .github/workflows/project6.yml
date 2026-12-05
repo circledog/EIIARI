@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install --prefix studio/tests/browser --no-audit --no-fund
+      - run: npm ci --prefix studio/tests/browser --no-audit --no-fund
       - run: python -m unittest discover -s studio/tests -p test_pages_browser.py -v
       - run: |
           python project6/train.py --help

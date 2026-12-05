@@ -38,6 +38,8 @@ sudo bash studio/deploy/install.sh
 
 ## 測試
 
+在伺服器上可用 `curl --fail http://127.0.0.1:8890/healthz` 檢查 Studio 是否回應。此路徑免登入，僅回報 Web 行程狀態。相機、模型與車控請用下方冒煙測試確認。
+
 在 `studio/tests/` 裡（PC，不需要硬體；任務行程用假畫面和假馬達，約 2 分鐘）：
 
 ```bash
@@ -47,7 +49,7 @@ cd studio/tests && python3 -m unittest discover -s .
 CI 也會用 Node.js 22 與 jsdom 測試 10 個頁面，並驗證假相機任務可啟動和停止。從 repo 根目錄單獨執行這項測試：
 
 ```bash
-npm install --prefix studio/tests/browser
+npm ci --prefix studio/tests/browser
 python3 -m unittest discover -s studio/tests -p test_pages_browser.py -v
 ```
 
