@@ -135,7 +135,13 @@ class DriveTest(unittest.TestCase):
             self.assertEqual(worker.mode, "dual")
             self.assertGreater(robot.left_motor.value, 0)
             blocked[0] = True
+            worker.update_params({"sign_size_threshold": 300})
             worker.step(frame)
+            self.assertTrue(worker.driving)
+            self.assertEqual(worker.telemetry()["sign"], "道路封閉（未過尺寸門檻）")
+            worker.update_params({"sign_size_threshold": 50})
+            worker.step(frame)
+            self.assertEqual(worker.telemetry()["sign"], "道路封閉")
             self.assertFalse(worker.driving)
             self.assertEqual(robot.left_motor.value, 0)
             self.assertEqual(robot.right_motor.value, 0)

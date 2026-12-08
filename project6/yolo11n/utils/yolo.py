@@ -119,8 +119,8 @@ class TrtYOLO11(object):
             raise ValueError("Invalid class count or IoU threshold")
         if class_map is not None and len(class_map) != self.num_classes:
             raise ValueError("class_map must have num_classes entries")
-        if not str(trt.__version__).startswith("7.1.3"):
-            raise RuntimeError("Requires TensorRT 7.1.3.x")
+        if str(trt.__version__).split(".")[0] not in ("7", "8"):
+            raise RuntimeError("Requires TensorRT 7.x or 8.x")
         cuda.init()
         self._owns_cuda_context = cuda_ctx is None
         self._cuda_context = (cuda.Device(device).retain_primary_context()

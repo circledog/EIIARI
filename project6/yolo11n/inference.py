@@ -9,23 +9,24 @@ import cv2
 
 if __package__:
     from . import road
-    from .control import DEFAULTS, SteeringController
+    from .control import CONTROL_HELP, DEFAULTS, SteeringController
     from .control_dual import DUAL_DEFAULTS, DualLookaheadController
     from .utils.drive_session import DriveSession
     from .utils.visualization import BBoxVisualization
-    from .utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, get_cls_dict
+    from .utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, TRACK_SETTINGS, SIGN_SIZE_MODES, get_cls_dict
 else:
     import road
-    from control import DEFAULTS, SteeringController
+    from control import CONTROL_HELP, DEFAULTS, SteeringController
     from control_dual import DUAL_DEFAULTS, DualLookaheadController
     from utils.drive_session import DriveSession
     from utils.visualization import BBoxVisualization
-    from utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, get_cls_dict
+    from utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, TRACK_SETTINGS, SIGN_SIZE_MODES, get_cls_dict
 
 
 DEFAULT_ENGINE = Path(__file__).resolve().parent / 'yolo/best_nano.engine'
 CONTROL_RANGES = {
     'sign_size_threshold': (1.0, 416.0, 1.0),
+    'rail_size_threshold': (1.0, 416.0, 1.0),
     'max_speed': (0.0, 0.40, 0.01), 'min_speed': (0.0, 0.40, 0.01),
     'kp': (0.0, 1.0, 0.01), 'ki': (0.0, 0.5, 0.005), 'kd': (0.0, 0.1, 0.001),
     'bias': (-0.3, 0.3, 0.01), 'turn_slowdown': (0.0, 1.0, 0.05),
@@ -33,7 +34,10 @@ CONTROL_RANGES = {
     'max_output': (0.0, 0.40, 0.01), 'far_fraction': (0.50, 0.75, 0.01),
     'heading_weight': (0.0, 2.0, 0.05), 'filter_tau': (0.0, 0.50, 0.01),
 }
-TUNING_DEFAULTS = dict(DEFAULTS, sign_size_threshold=road.SIGN_SIZE_THRESHOLD, **DUAL_DEFAULTS)
+CONTROL_RANGES.update({name: tuple(spec[1:4]) for name, spec in TRACK_SETTINGS.items()})
+TUNING_DEFAULTS = dict(DEFAULTS, sign_size_threshold=road.SIGN_SIZE_THRESHOLD,
+                       rail_size_threshold=road.RAIL_SIZE_THRESHOLD, **DUAL_DEFAULTS)
+TUNING_DEFAULTS.update({name: spec[0] for name, spec in TRACK_SETTINGS.items()})
 
 
 class LocalDetector:
@@ -46,7 +50,7 @@ class LocalDetector:
             raise ValueError('Model class order must match project6/classes.txt.')
 
     def detect(self, frame, confidence):
-        result = self.model.predict(frame, imgsz=320, conf=confidence,
+        result = self.model.predict(frame, imgsz=320, rect=False, conf=confidence,
                                     device=self.device, verbose=False)[0].boxes
         return (result.xyxy.cpu().numpy().round().astype(int),
                 result.conf.cpu().numpy(),
@@ -120,19 +124,9 @@ class FrameProcessor:
         return road.draw_lane(annotated, lines, far)
 
     def sign_status(self, width, results, settings, status):
-        names = {0: '停車', 1: '平交道', 2: '行人', 3: '道路封閉'}
-        actions = {'stop': 0, 'rail': 1, 'pedestrian': 2, 'blocked': 3}
-        if status in actions:
-            return names[actions[status]]
         boxes, _, classes, _ = results
-        if not len(classes):
-            return '未偵測'
         threshold = settings.get('sign_size_threshold', road.SIGN_SIZE_THRESHOLD)
-        eligible = {int(cls) for box, cls in zip(boxes, classes)
-                    if road.sign_size(box, width) > threshold}
-        if eligible:
-            return '、'.join(names[cls] for cls in sorted(eligible)) + '（冷卻中）'
-        return '、'.join(names[cls] for cls in sorted(set(classes))) + '（未過尺寸門檻）'
+        return road.sign_status(boxes, classes, width, threshold, status, **road.sign_rule(settings))
 
     def motors(self, width, results, mode, settings):
         boxes, _, classes, lines = results
@@ -145,14 +139,18 @@ class FrameProcessor:
                 self.controller.last_time = previous.last_time
             self.mode = mode
         for name, value in settings.items():
-            if name not in ('far_fraction', 'sign_size_threshold') and (mode == 'dual' or name not in DUAL_DEFAULTS):
+            if name in DEFAULTS or (mode == 'dual' and name in DUAL_DEFAULTS and name != 'far_fraction'):
                 setattr(self.controller, name, value)
         self.controller.min_speed = min(self.controller.min_speed, self.controller.max_speed)
         far = settings['far_fraction'] if mode == 'dual' else None
         now = time.monotonic()
         left, right, control_status = road.lane_motor_values(lines, self.controller, now, far)
         threshold = settings.get('sign_size_threshold', road.SIGN_SIZE_THRESHOLD)
-        left, right, status = road.apply_signs(left, right, boxes, classes, width, now, self.actions, threshold)
+        left, right, status = road.apply_signs(
+            left, right, boxes, classes, width, now, self.actions, threshold,
+            track_iou=settings.get('track_iou', road.TRACK_MIN_IOU),
+            track_max_gap=settings.get('track_max_gap', road.TRACK_MAX_GAP),
+            **road.sign_rule(settings))
         if status in ('stop', 'rail', 'blocked'):
             self.controller.reset()
         cap = self.controller.max_output
@@ -161,7 +159,7 @@ class FrameProcessor:
 
 
 def process_camera(camera, processor, get_controls, session, publish, report,
-                   duration=None):
+                   duration=None, metrics=None):
     """Use only fresh frames. Publish snapshots without encoding in the motor loop."""
     processor.reset()
     start = updated = time.monotonic()
@@ -180,6 +178,8 @@ def process_camera(camera, processor, get_controls, session, publish, report,
     if session is not None:
         watchdog = threading.Thread(target=watch, name='project6-watchdog', daemon=True)
         watchdog.start()
+    measured_at = time.monotonic()
+    processed, inspect_ms = 0, 0.0
     try:
         while session is None or not session.stopping:
             now = time.monotonic()
@@ -193,7 +193,16 @@ def process_camera(camera, processor, get_controls, session, publish, report,
                 continue
             source, updated = value, now
             frame = source.copy()
+            inspect_start = time.monotonic()
             results = processor.inspect(frame)
+            if metrics is not None:
+                measured_now = time.monotonic()
+                inspect_ms += (measured_now - inspect_start) * 1000
+                processed += 1
+                elapsed = measured_now - measured_at
+                if elapsed >= 1:
+                    metrics(processed / elapsed, inspect_ms / processed)
+                    measured_at, processed, inspect_ms = measured_now, 0, 0.0
             mode, settings = get_controls()
             far = settings['far_fraction'] if mode == 'dual' else None
             if session is not None:
@@ -233,6 +242,7 @@ def build_parser():
     parser.add_argument('--output', type=Path, help='Annotated image output')
     parser.add_argument('--duration', type=float, default=10, help='Camera seconds')
     parser.add_argument('--drive', action='store_true', help='Enable real motors on the Nano')
+    parser.add_argument("--sign-size-mode", choices=[value for _, value in SIGN_SIZE_MODES], default="longest")
     for name, (low, high, _) in CONTROL_RANGES.items():
         parser.add_argument('--' + name.replace('_', '-'), type=float, default=TUNING_DEFAULTS[name],
                             help='{} to {}'.format(low, high))
@@ -249,6 +259,7 @@ def main():
     if not 0 <= args.confidence <= 1 or not 0 < args.duration < float('inf'):
         parser.error('Confidence must be between 0 and 1 and duration must be positive.')
     settings = {name: getattr(args, name) for name in CONTROL_RANGES}
+    settings["sign_size_mode"] = args.sign_size_mode
     for name, (low, high, _) in CONTROL_RANGES.items():
         if not low <= settings[name] <= high:
             parser.error('--{} must be between {} and {}'.format(name.replace('_', '-'), low, high))

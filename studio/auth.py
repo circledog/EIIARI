@@ -4,7 +4,7 @@
   ``config.json`` (never the password itself).
 * After a successful login the browser gets a signed cookie (tornado's
   secure cookie, HMAC with ``cookie_secret``); a tampered cookie is invalid.
-* 5 failed attempts from one address lock that address for 60 s.
+* 5 failed attempts in 5 minutes from one address lock it for 60 s.
 
 The page is only used on the LAN (user's decision, 2026-11-22), so there is
 no HTTPS; do not expose the port to the internet.
@@ -23,6 +23,7 @@ import time
 ITERATIONS = 100000
 # Failed attempts allowed before a lock
 MAX_FAILURES = 5
+FAILURE_WINDOW_SECONDS = 300.0
 # Seconds an address stays locked
 LOCK_SECONDS = 60.0
 # Shortest password accepted by set-password
@@ -58,55 +59,51 @@ def verify_password(password, record):
     return hmac.compare_digest(again["hash"], record["hash"])
 
 
-# Counts failed logins per address and locks addresses for a while
 class Lockout(object):
-    """``check(addr)`` -> seconds left in a lock (0 = may try)."""
+    """Track failed attempts in a rolling window per client address."""
 
-    # Empty table
-    def __init__(self, max_failures=MAX_FAILURES, lock_seconds=LOCK_SECONDS, clock=time.monotonic):
-        # Failures before a lock and lock duration
-        self.max_failures, self.lock_seconds = max_failures, lock_seconds
-        # Time source (replaceable in tests)
+    def __init__(self, max_failures=MAX_FAILURES, lock_seconds=LOCK_SECONDS,
+                 clock=time.monotonic, window_seconds=FAILURE_WINDOW_SECONDS):
+        self.max_failures = max_failures
+        self.lock_seconds = lock_seconds
         self.clock = clock
-        # addr -> [failure count, locked until]
+        self.window_seconds = window_seconds
         self.table = {}
-        # Handlers may run in several threads
+        self.next_cleanup = 0.0
         self.lock = threading.Lock()
 
-    # Seconds the address must still wait
     def check(self, addr):
-        """0 when ``addr`` may try to log in, otherwise the seconds left."""
-        # Read the entry under the lock
+        """Return the remaining cooldown in seconds."""
         with self.lock:
-            # Failures and lock end of this address
-            count, until = self.table.get(addr, (0, 0.0))
-            # Seconds left (never negative)
-            return max(0.0, until - self.clock())
+            now = self.clock()
+            if now >= self.next_cleanup:
+                cutoff = now - self.window_seconds
+                self.table = {
+                    key: (failures, until)
+                    for key, (failures, until) in self.table.items()
+                    if until > now or (failures and failures[-1] > cutoff)
+                }
+                self.next_cleanup = now + self.lock_seconds
+            _, until = self.table.get(addr, ([], 0.0))
+            return max(0.0, until - now)
 
-    # Record a failed attempt
     def fail(self, addr):
-        """Count a failure; locks the address after ``max_failures``."""
-        # Update the entry under the lock
+        """Record one failure and return the cooldown if it triggers a lock."""
         with self.lock:
-            # Previous failures
-            count, until = self.table.get(addr, (0, 0.0))
-            # One more
-            count += 1
-            # Too many: lock and start counting again
-            if count >= self.max_failures:
-                # Locked until now + lock time
-                self.table[addr] = (0, self.clock() + self.lock_seconds)
-            # Not yet: remember the count
-            else:
-                # Keep any running lock
-                self.table[addr] = (count, until)
+            now = self.clock()
+            failures, until = self.table.get(addr, ([], 0.0))
+            if until > now:
+                return until - now
+            failures = [stamp for stamp in failures if stamp > now - self.window_seconds]
+            failures.append(now)
+            if len(failures) >= self.max_failures:
+                self.table[addr] = ([], now + self.lock_seconds)
+                return self.lock_seconds
+            self.table[addr] = (failures, 0.0)
+            return 0.0
 
-    # Forget the failures after a successful login
     def success(self, addr):
-        """Clear the address's failures."""
-        # Remove the entry under the lock
         with self.lock:
-            # Forget it
             self.table.pop(addr, None)
 
 

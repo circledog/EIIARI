@@ -33,7 +33,11 @@ button:disabled { opacity: .5; cursor: default; }
 .params fieldset { border: 1px solid #dde; border-radius: 6px; margin: 8px 0; }
 .param { display: grid; grid-template-columns: 150px 1fr 80px; gap: 6px; align-items: center; margin: 4px 0; }
 .param .help { grid-column: 1 / 4; font-size: 11px; color: #777; }
-.param .perr { grid-column: 1 / 4; font-size: 12px; color: #c00; }
+.param.inline-help { grid-template-columns: minmax(100px, 140px) minmax(45px, 1fr) 64px minmax(82px, 1.4fr); }
+.param.inline-help .help { grid-column: 4; }
+.param.inline-help input[type=number] { width: 100%; box-sizing: border-box; }
+.param.inline-help input[type=range] { min-width: 0; }
+.param .perr { grid-column: 1 / -1; font-size: 12px; color: #c00; }
 .param input[type=number] { width: 80px; }
 .param.invalid input, .param.invalid select { outline: 2px solid #e33; }
 .telemetry { font-size: 12px; max-height: 320px; overflow: auto; margin: 0; }

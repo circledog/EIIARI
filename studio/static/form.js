@@ -40,7 +40,7 @@ function buildForm(container, schema, onChange) {
     // Row element
     var row = document.createElement("div");
     // Grid row
-    row.className = "param";
+    row.className = p.inline_help ? "param inline-help" : "param";
     // Label (live parameters marked)
     var label = document.createElement("label");
     // Translated label

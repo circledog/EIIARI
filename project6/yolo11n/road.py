@@ -5,8 +5,10 @@ import numpy as np
 
 if __package__:
     from .utils.lane_mask import DEFAULT_PARAMS as TAPE_DEFAULTS, lane_mask
+    from .utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD, RAIL_SIZE_THRESHOLD, TRACK_SETTINGS
 else:
     from utils.lane_mask import DEFAULT_PARAMS as TAPE_DEFAULTS, lane_mask
+    from utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD, RAIL_SIZE_THRESHOLD, TRACK_SETTINGS
 
 WORK_WIDTH, WORK_HEIGHT = 640, 480
 LOOKAHEAD_FRACTION = 0.8
@@ -70,8 +72,8 @@ def lane_center(lines, fraction=LOOKAHEAD_FRACTION):
 CONTROL_SETTINGS = {"formula": "teammate"}
 SLOW_FACTOR = 0.70
 STOP_SECONDS, RAIL_SECONDS = 2.0, 5.0
-SIGN_COOLDOWN = 10.0
-SIGN_SIZE_THRESHOLD = 50.0  # At a reference width of 416 px.
+TRACK_MIN_IOU = TRACK_SETTINGS["track_iou"][0]
+TRACK_MAX_GAP = TRACK_SETTINGS["track_max_gap"][0]  # Seconds since the last matching detection.
 
 def lane_motor_values(lines, controller, now, far_fraction=None):
     center = lane_center(lines)
@@ -89,31 +91,111 @@ def lane_motor_values(lines, controller, now, far_fraction=None):
 
 def reset_actions():
     return {'pause_until': 0.0, 'pause_label': '',
-            'stop_ignore': 0.0, 'rail_ignore': 0.0, 'blocked': False}
+            'blocked': False, 'tracker': SignTracker()}
 
-def sign_size(box, frame_width):
-    return float(max(box[2] - box[0], box[3] - box[1])) * 416.0 / frame_width
+def sign_size(box, frame_width, size_mode="longest"):
+    width = box[2] - box[0]
+    edge = width if size_mode == "width" else max(width, box[3] - box[1])
+    return float(edge) * 416.0 / frame_width
 
 
-def nearest_sign(boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
-    signs = []
-    for box, cls in zip(boxes, clss):
-        cls = int(cls)
-        size = sign_size(box, frame_width)
-        if size <= threshold:
-            continue
-        if cls == 0 and now < state['stop_ignore']:
-            continue
-        if cls == 1 and now < state['rail_ignore']:
-            continue
-        signs.append((size, cls))
-    # A road closure takes priority over every other sign.
-    if any(cls == 3 for _, cls in signs):
-        return 3
-    return max(signs)[1] if signs else None
+def sign_threshold(cls, threshold, size_mode, rail_threshold):
+    return rail_threshold if size_mode == "width" and cls == 1 else threshold
 
-def apply_signs(left, right, boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
-    sign = nearest_sign(boxes, clss, frame_width, now, state, threshold)
+
+def sign_rule(settings):
+    return dict(size_mode=settings.get("sign_size_mode", "longest"),
+                rail_threshold=settings.get("rail_size_threshold", RAIL_SIZE_THRESHOLD))
+
+
+def box_iou(first, second):
+    left = max(first[0], second[0])
+    top = max(first[1], second[1])
+    right = min(first[2], second[2])
+    bottom = min(first[3], second[3])
+    intersection = max(0.0, right - left) * max(0.0, bottom - top)
+    if intersection == 0:
+        return 0.0
+    union = sum((box[2] - box[0]) * (box[3] - box[1])
+                for box in (first, second)) - intersection
+    return intersection / union
+
+
+class SignTracker:
+    """Match stop and rail detections one-to-one to recent same-class boxes."""
+
+    def __init__(self):
+        self.tracks = {}
+        self.next_id = 1
+
+    def update(self, detections, now, min_iou, max_gap):
+        self.tracks = {track_id: track for track_id, track in self.tracks.items()
+                       if now - track['seen'] <= max_gap}
+        tracked = {i: (tuple(map(float, box)), cls)
+                   for i, (box, cls) in enumerate(detections) if cls in (0, 1)}
+        matches = []
+        for i, (box, cls) in tracked.items():
+            for track_id, track in self.tracks.items():
+                if cls == track['class']:
+                    overlap = box_iou(box, track['box'])
+                    if overlap >= min_iou:
+                        matches.append((overlap, i, track_id))
+        assigned, used_ids = {}, set()
+        for _, i, track_id in sorted(matches, reverse=True):
+            if i not in assigned and track_id not in used_ids:
+                assigned[i] = track_id
+                used_ids.add(track_id)
+        for i, (box, cls) in tracked.items():
+            if i not in assigned:
+                assigned[i] = self.next_id
+                self.tracks[self.next_id] = {'class': cls, 'triggered': False}
+                self.next_id += 1
+            self.tracks[assigned[i]].update(box=box, seen=now)
+        return assigned
+
+
+def select_sign(detections, frame_width, threshold, size_mode, rail_threshold):
+    candidates = ((cls == 3, sign_size(box, frame_width, size_mode), cls, index)
+                  for index, box, cls in detections)
+    winner = max((candidate for candidate in candidates if candidate[1] > sign_threshold(candidate[2], threshold, size_mode, rail_threshold)),
+                 default=None)
+    return None if winner is None else (winner[3], winner[2])
+
+
+def nearest_sign(boxes, clss, frame_width, threshold=SIGN_SIZE_THRESHOLD,
+                size_mode="longest", rail_threshold=RAIL_SIZE_THRESHOLD):
+    """Select a sign in a single image without temporal state."""
+    selected = select_sign(((i, box, int(cls)) for i, (box, cls) in enumerate(zip(boxes, clss))),
+                           frame_width, threshold, size_mode, rail_threshold)
+    return None if selected is None else selected[1]
+
+
+def sign_status(boxes, classes, width, threshold, status,
+                size_mode="longest", rail_threshold=RAIL_SIZE_THRESHOLD):
+    names = {0: '停車', 1: '平交道', 2: '行人', 3: '道路封閉'}
+    actions = {'stop': 0, 'rail': 1, 'pedestrian': 2, 'blocked': 3}
+    if status in actions:
+        return names[actions[status]]
+    if not len(classes):
+        return '未偵測'
+    eligible = {int(cls) for box, cls in zip(boxes, classes)
+                if sign_size(box, width, size_mode) > sign_threshold(int(cls), threshold, size_mode, rail_threshold)}
+    if eligible:
+        return '、'.join(names[cls] for cls in sorted(eligible)) + '（此路牌已觸發）'
+    return '、'.join(names[cls] for cls in sorted(set(classes))) + '（未過尺寸門檻）'
+
+
+def apply_signs(left, right, boxes, clss, frame_width, now, state,
+                threshold=SIGN_SIZE_THRESHOLD, track_iou=TRACK_MIN_IOU, track_max_gap=TRACK_MAX_GAP,
+                size_mode="longest", rail_threshold=RAIL_SIZE_THRESHOLD):
+    detections = [(box, int(cls)) for box, cls in zip(boxes, clss)]
+    tracker = state['tracker']
+    track_ids = tracker.update(detections, now, track_iou, track_max_gap)
+    selected = select_sign(
+        ((i, box, cls) for i, (box, cls) in enumerate(detections)
+         if i not in track_ids or not tracker.tracks[track_ids[i]]['triggered']),
+        frame_width, threshold, size_mode, rail_threshold)
+    index, sign = selected if selected is not None else (None, None)
     if state['blocked'] or sign == 3:
         state['blocked'] = True
         return 0.0, 0.0, 'blocked'
@@ -124,7 +206,7 @@ def apply_signs(left, right, boxes, clss, frame_width, now, state, threshold=SIG
         label = 'stop' if sign == 0 else 'rail'
         state['pause_until'] = now + duration
         state['pause_label'] = label
-        state['stop_ignore' if sign == 0 else 'rail_ignore'] = now + SIGN_COOLDOWN
+        tracker.tracks[track_ids[index]]['triggered'] = True
         return 0.0, 0.0, label
     if sign == 2:
         return left * SLOW_FACTOR, right * SLOW_FACTOR, 'pedestrian'

@@ -22,6 +22,9 @@
 
 ## 安全機制
 
+登入依連線來源 IP 計算 5 分鐘內的失敗次數。第 5 次失敗回傳 HTTP 429 和 `Retry-After`，60 秒後可重試。成功登入清除該來源的失敗紀錄。限速狀態存於 Studio 行程記憶體，重啟會重置。反向代理部署時，Studio 會依實際連線 IP 計數，若多個使用者共用代理來源，應在可信代理層按原始來源 IP 限速。失敗與開始冷卻會寫入日誌，登入表單內容不寫入。
+
+
 | 狀況 | 結果 |
 |---|---|
 | 按緊急停止／空白鍵 | 馬上停馬達（測試：0.05 秒） |
@@ -134,3 +137,21 @@
 | `templates/`、`static/` | 頁面與前端（不需要建置工具） |
 | `deploy/` | systemd service 與安裝腳本 |
 | `tests/` | 測試 |
+
+## 正式版運作時測試改動
+
+在 Linux server 的儲存庫根目錄建立獨立 worktree，將測試站放到另一個埠。修改測試站的程式後，重啟測試站即可。正式版的程式、設定、照片和模型由自己的目錄管理。
+
+```bash
+git fetch origin
+git worktree add --detach ../EIIARI-studio-test origin/codex
+cd ../EIIARI-studio-test
+conda activate eiiari
+export STUDIO_HOME="$HOME/.studio-test"
+python -m studio set-password
+python -m studio --role pc --camera dummy --address 0.0.0.0 --port 8891
+```
+
+首次設定測試站時才需要 `set-password`。從同一區網用伺服器 IP 的 8891 埠開啟測試站。GitHub Actions 在 push 與 PR 執行 Project 6 和 Studio 的採集、行駛、轉換回歸測試。
+
+PC 網站若需要部署時保持入口可用，可讓反向代理指向目前版本。新版使用另一埠啟動，先用 `curl --fail http://127.0.0.1:8891/healthz` 檢查 Web 回應，再登入確認要使用的頁面，通過後重載代理設定切流量。WebSocket 與進行中的任務仍可能需要重新連線。車端部署須先停止任務再重啟，避免兩個版本同時使用相機、馬達或 TensorRT。
