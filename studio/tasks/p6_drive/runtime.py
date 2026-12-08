@@ -95,7 +95,7 @@ class Runtime(CameraLoopRuntime):
                 self._drive(params, mode, far, lines, boxes, classes, width, now)
                 action = self.status
             else:
-                selected = road.nearest_sign(boxes, classes, width, now, road.reset_actions(), threshold)
+                selected = road.nearest_sign(boxes, classes, width, threshold)
                 action = ("stop", "rail", "pedestrian", "blocked")[selected] if selected is not None else None
             self.sign = road.sign_status(boxes, classes, width, threshold, action)
             status = self.status

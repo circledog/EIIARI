@@ -186,7 +186,7 @@ def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_S
             x, y, w, h = detection['bbox']
             boxes.append((x, y, x + w, y + h))
             control_ids.append(CONTROL_CLASS_MAP[detection['category_id']])
-        selected = road.nearest_sign(boxes, control_ids, width, 0.0, road.reset_actions(), threshold)
+        selected = road.nearest_sign(boxes, control_ids, width, threshold)
         return no_sign if selected is None else CONTROL_CLASS_MAP.index(selected)
 
     for image in dataset['images']:

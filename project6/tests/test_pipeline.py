@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from project6 import evaluate, train
-from project6.yolo11n import inference
+from project6.yolo11n import inference, road
 
 
 class Project6SmokeTests(unittest.TestCase):
@@ -122,6 +122,47 @@ class Project6SmokeTests(unittest.TestCase):
         parsed = inference.build_parser().parse_args(
             ['--environment', 'local', '--model', 'best.pt', '--image', 'sample.jpg'])
         self.assertFalse(parsed.drive)
+
+    def test_stop_and_rail_tracks_reconnect_after_short_miss(self):
+        box = [0, 0, 80, 80]
+        nearby = [4, 3, 84, 83]
+        for cls, label, duration in ((0, 'stop', 2), (1, 'rail', 5)):
+            with self.subTest(sign=label):
+                state = road.reset_actions()
+
+                def step(now, boxes, classes):
+                    return road.apply_signs(.4, .5, boxes, classes, 416, now, state)
+
+                self.assertEqual(step(0, [box], [cls]), (0, 0, label))
+                for frame in range(1, 2 * duration):
+                    self.assertEqual(step(frame / 2, [nearby], [cls]), (0, 0, label))
+                self.assertEqual(step(duration, [], []), (.4, .5, 'follow'))
+                self.assertEqual(step(duration + .25, [nearby], [cls]), (.4, .5, 'follow'))
+                self.assertIn('已觸發', road.sign_status([nearby], [cls], 416, 50, 'follow'))
+                self.assertEqual(step(duration + 1.5, [nearby], [cls]), (0, 0, label))
+
+    def test_two_stop_signs_get_separate_triggers(self):
+        first, second = [0, 0, 85, 85], [100, 0, 170, 70]
+        state = road.reset_actions()
+        self.assertEqual(road.apply_signs(.4, .5, [first, second], [0, 0], 416, 0, state),
+                         (0, 0, 'stop'))
+        for now in (.5, 1, 1.5):
+            road.apply_signs(.4, .5, [second, first], [0, 0], 416, now, state)
+        self.assertEqual(road.apply_signs(.4, .5, [second, first], [0, 0], 416, 2, state),
+                         (0, 0, 'stop'))
+        for now in (2.5, 3, 3.5, 4):
+            result = road.apply_signs(.4, .5, [first, second], [0, 0], 416, now, state)
+        self.assertEqual(result, (.4, .5, 'follow'))
+
+    def test_tracks_before_size_threshold_and_closure_interrupts_stop(self):
+        state = road.reset_actions()
+        self.assertEqual(road.apply_signs(.4, .5, [[0, 0, 45, 45]], [0], 416, 0, state),
+                         (.4, .5, 'follow'))
+        self.assertEqual(road.apply_signs(.4, .5, [[0, 0, 60, 60]], [0], 416, .5, state),
+                         (0, 0, 'stop'))
+        self.assertEqual(state['tracker'].next_id, 2)
+        self.assertEqual(road.apply_signs(.4, .5, [[0, 0, 60, 60]], [3], 416, 1, state),
+                         (0, 0, 'blocked'))
 
     def test_notebook_code_parses(self):
         root = Path(train.__file__).parent
