@@ -1,6 +1,6 @@
 # Project 6｜你需要完成的工作與操作指令
 
-日期、配分及驗收條件見[實作計畫](README.md)。以下終端機指令使用 Bash，各節依序標明執行環境。
+繳交資訊與驗收條件見 [Project 6 README](../README.md)。以下終端機指令使用 Bash，各節依序標明執行環境。
 
 ## 1. 取得程式並準備 JetBot
 
@@ -20,30 +20,28 @@ git pull --ff-only origin main
 cd project6
 ```
 
-在 JetBot 終端機盤點版本和鏡頭。
+在執行 Notebook 的 Jupyter 容器終端機盤點 Python、CUDA 和鏡頭。
 
 ```bash
 python3 --version
-head -n 1 /etc/nv_tegra_release
 /usr/local/cuda-10.2/bin/nvcc --version
-dpkg-query -W libnvinfer7
 ls /dev/video*
 python3 -c 'import cv2, numpy, ipywidgets, jetbot, tensorrt; print(tensorrt.__version__)'
 ```
 
-教材環境為 JetPack 4.4／4.5、Python 3.6、CUDA 10.2、TensorRT 7.1.3.x。若 Jupyter 的 Python 環境不同，在 Notebook 內用 `import sys; print(sys.executable)` 查看，讓終端機安裝和 Notebook 連到同一套環境。
+JetPack 版本可在主機查看 `/etc/nv_tegra_release`。教材環境為 JetPack 4.4／4.5、Python 3.6、CUDA 10.2、TensorRT 7.1.3.x。若 Jupyter 的 Python 環境不同，在 Notebook 內用 `import sys; print(sys.executable)` 查看，讓終端機安裝和 Notebook 連到同一套環境。
 
 USB 採集筆記本直接使用 OpenCV。USB **行駛**筆記本需 NVIDIA JetCam，缺少時在 JetBot 執行以下指令。CSI 可略過 JetCam 安裝，採集本選 CSI，推論本在鏡頭下拉選單選 `csi`。
 
 ```bash
 git clone https://github.com/NVIDIA-AI-IOT/jetcam.git ~/jetcam
-python3 -m pip install --user ~/jetcam
+python3 -m pip install ~/jetcam
 python3 -c 'from jetcam.usb_camera import USBCamera'
 ```
 
 ## 2. 在 JetBot 拍攝，在電腦標註
 
-1. 依[路牌對照表](README.md#1-蒐集標註與切分)準備四類路牌及無路牌背景。
+1. 依[路牌對照表](../README.md#1-蒐集標註與切分)準備四類路牌及無路牌背景。
 2. 在 JetBot Jupyter 開啟 `project6/JetBot_Data_Collection.ipynb`，確認 CSI 鏡頭的 `SENSOR_ID`（預設 0）後執行 **Run All**。可調整 `SAVE_DIR` 分批採集。
 3. 在不同距離、方向、光線和背景按「拍照」。收集路牌照片後按「存為無標點」，到 `photos/without_target/` 取圖。需要記錄車道目標點時，先點照片或用 X/Y 欄位標點，再按「存為有標點」，照片會寫到 `photos/with_target/`。拍完按「停止攝影機」。
 4. 在電腦開啟 LabelImg，選 **YOLO** 格式，用本目錄 `classes.txt` 的順序建立四類。使用可讀入預定義類別檔的 LabelImg 版本時，也可將它指定為類別檔。依模型 ID 0 到 3 依序為 `stop`、`pedestrian`、`rail`、`blocked`。
@@ -139,7 +137,7 @@ python3 inference.py --camera csi --duration 5 --output preview.jpg
 python3 inference.py --camera csi --duration 5 --drive --mode dual --max-speed 0.15
 ```
 
-依[實車驗收表](README.md#實車驗收與-demo)記錄現象、參數和影片時間碼。
+依[實車驗收表](../README.md#實車驗收與-demo)記錄現象、參數和影片時間碼。
 
 ## 6. 組裝並繳交
 

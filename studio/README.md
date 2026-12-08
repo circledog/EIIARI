@@ -15,7 +15,7 @@ python3 -m studio --camera dummy   # 沒有相機時用假畫面；有 webcam �
 
 ### 車上（Jetson Nano，在 jetbot 的 Jupyter 容器裡跑）
 
-車上的推論、jetbot、相機函式庫都在 Jupyter 的 docker 容器裡，所以 studio 也要在容器裡跑。Jupyter 已使用 Tornado。Project 6 的模型轉換與推論另外依賴容器內的 TensorRT 7.1.3.x、PyCUDA 與 `trtexec`。
+車上的推論、jetbot、相機函式庫都在 Jupyter 的 docker 容器裡，所以 studio 也要在容器裡跑。Jupyter 已使用 Tornado。Project 6 的模型轉換與推論另外依賴容器內的 TensorRT 7.x／8.x、PyCUDA 與 `trtexec`。
 
 ```bash
 # 在板子上（host）：第一次設定密碼（存在容器的 /workspace/.studio，重開機不會消失）
@@ -55,7 +55,9 @@ python3 -m unittest discover -s studio/tests -p test_pages_browser.py -v
 
 ### Project 6 冒煙測試
 
+假相機測試涵蓋頁面和任務流程。CSI、TensorRT 引擎與馬達動作需在目標 Nano 驗證。
+
 - 在 PC 用 `--role pc --camera dummy` 啟動。打開「Project 6 拍照採集」，確認右欄先顯示「空」。拍兩張，分別標點和直接儲存。下載 ZIP 並確認兩個資料夾各有一張。
-- 在 Nano 的容器用 `--role car --camera csi` 啟動，確認 TensorRT 7.1.3、PyCUDA 和 `trtexec` 可用。上傳 Project 6 ONNX 並等待轉換，在架高車輪時測試推論、單／雙前視點切換、停止馬達與停止任務。
+- 在 Nano 的容器用 `--role car --camera csi` 啟動，確認 TensorRT、PyCUDA 和 `trtexec` 可用。上傳 Project 6 ONNX 並等待轉換，在架高車輪時測試推論、單／雙前視點切換、停止馬達與停止任務。
 
 網頁使用步驟與截圖見 [操作教學](tutorial.md)。開發入口見 [HANDOFF](../HANDOFF.md)。

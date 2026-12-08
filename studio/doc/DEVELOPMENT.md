@@ -12,7 +12,7 @@
                            任務行程（python3 -m studio.runner）：相機、推論、控制、馬達
 ```
 
-實作入口見 [Code Map](../../doc/CODE_MAP.md)。
+實作入口見 [Code Map](CODE_MAP.md)。
 
 ## 頁面
 
@@ -63,7 +63,7 @@
 
 ## Project 6
 
-操作與程式入口見 [Project 6 Studio](../../doc/PROJECT6_STUDIO.md)。Project 6 的 TensorRT 與 Project 4 的模型庫各自使用對應格式。
+操作與程式入口見 [Project 6 Studio](../../project6/doc/PROJECT6_STUDIO.md)。Project 6 的 TensorRT 與 Project 4 的模型庫各自使用對應格式。
 
 ## 任務：車道線跟隨（`lane_follow`）
 
@@ -152,6 +152,6 @@ python -m studio set-password
 python -m studio --role pc --camera dummy --address 0.0.0.0 --port 8891
 ```
 
-首次設定測試站時才需要 `set-password`。從同一區網用伺服器 IP 的 8891 埠開啟測試站。GitHub Actions 在 push 與 PR 執行 Project 6 和 Studio 的採集、行駛、轉換回歸測試。
+首次設定測試站時才需要 `set-password`。從同一區網用伺服器 IP 的 8891 埠開啟測試站。GitHub Actions 在 push 與 PR 檢查 Project 6、Studio 登入與採集、啟動依賴及網頁操作。實機 TensorRT 和馬達驗收見 [Studio README](../README.md#project-6-冒煙測試)。
 
 PC 網站若需要部署時保持入口可用，可讓反向代理指向目前版本。新版使用另一埠啟動，先用 `curl --fail http://127.0.0.1:8891/healthz` 檢查 Web 回應，再登入確認要使用的頁面，通過後重載代理設定切流量。WebSocket 與進行中的任務仍可能需要重新連線。車端部署須先停止任務再重啟，避免兩個版本同時使用相機、馬達或 TensorRT。

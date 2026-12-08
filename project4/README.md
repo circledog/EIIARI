@@ -57,6 +57,8 @@ Jetson Nano  convert_trt.py（.pth → TensorRT）
 
 ### `data_loader.py`
 
+新增資料可用 [Project 6 的 Studio 採集](../project6/doc/PROJECT6_STUDIO.md#採集及下載)，選擇標目標點後輸出 Project 4 相容的 `xy_*.jpg`。
+
 - `XYDataset(directory=None, augmenter=None)`：讀取 `xy_<x>_<y>_<uuid>.jpg`，從檔名取出像素座標，再正規化到 [-1, 1]。
   - `directory` 預設是 `data/dataset_xy_2026-10-21/dataset_xy`。
 - `make_loaders(directory, augment, ..., split='random')`：回傳 `(train, val, test, augmenter)`。
@@ -503,14 +505,8 @@ python preprocessing.py review --data <資料夾>     # 看 label_review.jpg
 | 綠點合理但車子擺動 | 是控制的問題：降低 kp 或 max speed，再加一點 kd 或調小角度平滑 α |
 | `No module named torch2trt` | 在 Nano 上確認有裝課程的 torch2trt |
 
-## 已知風險（沙盒內無法驗證）
+## 實機相容性
 
-- **TensorRT 轉換和載入都還沒在板子上跑過**（沙盒沒有 GPU，`convert_trt.py` 只用假的 torch2trt 測過流程）。
-  - 舊版 torch2trt 可能不支援某些運算（例如 `torch.flatten`），轉換會報錯；這時改用 `--method trtexec`。
-  - 舊版 torch2trt 的 `TRTModule` 用 implicit batch 的 `execute_async`，碰到 trtexec 建的 explicit batch engine 可能報錯。
-- Nano 上的 Python 3.6 / 舊版 ipywidgets 只做過靜態語法檢查，介面排版（例如按鈕圖示）可能和 PC 上不同。
-- 換模型時的 flush（重啟 jetbot 相機管線）和 `CAMERA_SOURCE = 'csi'` 都還沒在板子上試過。flush 有問題就把 `FLUSH_ON_SWITCH` 改成 `False`。
-- 控制預設值來自隊友，還沒在跑道上調過。
-- 和投影片流程不同的地方，報告要寫清楚，DEMO 前建議先問助教：
-  - 訓練和剪枝在 PC 上做，不是在 JetBot 上（P.79）。
-  - 轉向角公式預設用隊友的版本，不是投影片的（介面上可以切回投影片公式）。
+- 舊版 torch2trt 可能不支援部分運算。轉換出錯時查 Nano 上的 TensorRT 與 torch2trt 版本，保留轉換日誌並比較 `--method trtexec`。
+- 換引擎後先在目標 Nano 驗證載入、單張輸出一致性和架高車輪停止，再進跑道。
+- 若要比較教材與隊友轉向公式，使用同一模型、基速和賽道，並記錄介面選定的公式。
