@@ -166,7 +166,8 @@ def score_predictions(dataset, predictions, confidence):
                 classes=by_class)
 
 
-def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_SIZE_THRESHOLD):
+def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_SIZE_THRESHOLD,
+                         size_mode="longest", rail_threshold=road.RAIL_SIZE_THRESHOLD):
     """Compare the controller's selected sign on each independent test image."""
     truth_by_image = defaultdict(list)
     predictions_by_image = defaultdict(list)
@@ -186,7 +187,7 @@ def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_S
             x, y, w, h = detection['bbox']
             boxes.append((x, y, x + w, y + h))
             control_ids.append(CONTROL_CLASS_MAP[detection['category_id']])
-        selected = road.nearest_sign(boxes, control_ids, width, threshold)
+        selected = road.nearest_sign(boxes, control_ids, width, threshold, size_mode, rail_threshold)
         return no_sign if selected is None else CONTROL_CLASS_MAP.index(selected)
 
     for image in dataset['images']:
@@ -223,7 +224,7 @@ def score_sign_decisions(dataset, predictions, confidence, threshold=road.SIGN_S
 def evaluate(args):
     if not 0 < args.min_conf <= args.conf <= 1 or not 0 < args.iou <= 1:
         raise ValueError('需滿足 0 < min-conf ≤ conf ≤ 1，且 0 < iou ≤ 1。')
-    if not 1 <= args.sign_size_threshold <= 416:
+    if not (1 <= args.sign_size_threshold <= 416 and 1 <= args.rail_size_threshold <= 416):
         raise ValueError('路牌尺寸門檻須介於 1 和 416。')
     if args.imgsz is not None and (args.imgsz < 32 or args.imgsz % 32):
         raise ValueError('imgsz 須為 32 的正倍數。')
@@ -243,8 +244,11 @@ def evaluate(args):
                 predictions.append(dict(image_id=record['id'], category_id=cls, score=score,
                                         bbox=list(map(float, (x1, y1, x2-x1, y2-y1)))))
     report = score_predictions(dataset, predictions, args.conf)
-    report['sign_decisions'] = score_sign_decisions(dataset, predictions, args.conf, args.sign_size_threshold)
+    report['sign_decisions'] = score_sign_decisions(dataset, predictions, args.conf, args.sign_size_threshold,
+                                                     **road.sign_rule(vars(args)))
     report['sign_size_threshold'] = args.sign_size_threshold
+    report['sign_size_mode'] = args.sign_size_mode
+    report['rail_size_threshold'] = args.rail_size_threshold
     report.update(model=args.model, dataset=str(root), weights=str(Path(args.weights).expanduser().resolve()),
                   min_confidence=args.min_conf, nms_iou=args.iou)
     if args.output:
@@ -266,6 +270,8 @@ def build_parser():
     parser.add_argument('--device', default='cpu', help='Ultralytics device, e.g. 0 or cpu. v4 uses CPU.')
     parser.add_argument('--imgsz', type=int, help='Overrides 320 (v8/v11) or cfg dimensions (v4)')
     parser.add_argument('--conf', type=float, default=.25, help='Precision/recall score threshold')
+    parser.add_argument('--sign-size-mode', choices=('longest', 'width'), default='longest')
+    parser.add_argument('--rail-size-threshold', type=float, default=road.RAIL_SIZE_THRESHOLD)
     parser.add_argument('--sign-size-threshold', type=float, default=road.SIGN_SIZE_THRESHOLD,
                         help='Minimum sign size on the 416 px reference scale, exclusive')
     parser.add_argument('--min-conf', type=float, default=.001, help='Prediction score floor for AP')

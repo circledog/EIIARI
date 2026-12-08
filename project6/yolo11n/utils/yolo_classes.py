@@ -2,6 +2,8 @@
 
 CLASSES_LIST = ['stop', 'pedestrian', 'rail', 'blocked']
 CONTROL_CLASS_MAP = (0, 2, 1, 3)
+SIGN_SIZE_MODES = (("框最長邊", "longest"), ("純框寬", "width"))
+RAIL_SIZE_THRESHOLD = 30.0
 SIGN_SIZE_THRESHOLD = 50.0  # At a reference width of 416 px.
 
 # Default, bounds, step, label, and description used by all live controls.

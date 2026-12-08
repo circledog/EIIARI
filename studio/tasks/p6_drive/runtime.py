@@ -95,9 +95,9 @@ class Runtime(CameraLoopRuntime):
                 self._drive(params, mode, far, lines, boxes, classes, width, now)
                 action = self.status
             else:
-                selected = road.nearest_sign(boxes, classes, width, threshold)
+                selected = road.nearest_sign(boxes, classes, width, threshold, **road.sign_rule(params))
                 action = ("stop", "rail", "pedestrian", "blocked")[selected] if selected is not None else None
-            self.sign = road.sign_status(boxes, classes, width, threshold, action)
+            self.sign = road.sign_status(boxes, classes, width, threshold, action, **road.sign_rule(params))
             status = self.status
         self.slot.put((frame, boxes, scores, classes, lines, far, mode, status))
         return {"detect": detected - started, "lane": now - detected}
@@ -120,7 +120,7 @@ class Runtime(CameraLoopRuntime):
         left, right, control_status = road.lane_motor_values(lines, self.controller, now, far)
         left, right, status = road.apply_signs(
             left, right, boxes, classes, width, now, self.actions, params["sign_size_threshold"],
-            track_iou=params["track_iou"], track_max_gap=params["track_max_gap"])
+            track_iou=params["track_iou"], track_max_gap=params["track_max_gap"], **road.sign_rule(params))
         if status in ("stop", "rail", "blocked"):
             self.controller.reset()
         if status == "blocked":

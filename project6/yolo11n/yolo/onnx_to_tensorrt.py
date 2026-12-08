@@ -1,4 +1,4 @@
-"""Build a raw YOLO11n TensorRT 8 engine on the target Jetson Nano.
+"""Build a raw YOLO11n TensorRT 7/8 engine on the target Jetson Nano.
 
 Uses TensorRT's ONNX parser directly. No yolo_layer plugin is loaded.
 """
@@ -9,8 +9,8 @@ from pathlib import Path
 
 def build_engine(onnx_path, engine_path, fp16=False, workspace=256, verbose=False):
     import tensorrt as trt
-    if str(trt.__version__).split('.')[0] != '8':
-        raise RuntimeError('This builder targets TensorRT 8.x on the Nano')
+    if str(trt.__version__).split('.')[0] not in ('7', '8'):
+        raise RuntimeError('This builder targets TensorRT 7.x / 8.x on the Nano')
     if workspace < 1:
         raise ValueError('workspace must be a positive number of MiB')
     source, destination = Path(onnx_path), Path(engine_path)
@@ -38,7 +38,11 @@ def build_engine(onnx_path, engine_path, fp16=False, workspace=256, verbose=Fals
             if not builder.platform_has_fast_fp16:
                 raise RuntimeError('Fast FP16 is unavailable on this device')
             config.set_flag(trt.BuilderFlag.FP16)
-        serialized = builder.build_serialized_network(network, config)
+        if hasattr(builder, 'build_serialized_network'):
+            serialized = builder.build_serialized_network(network, config)
+        else:
+            engine = builder.build_engine(network, config)
+            serialized = None if engine is None else engine.serialize()
         if serialized is None:
             raise RuntimeError('TensorRT engine build failed; inspect the log above')
         destination.parent.mkdir(parents=True, exist_ok=True)

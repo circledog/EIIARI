@@ -141,6 +141,21 @@ class Project6SmokeTests(unittest.TestCase):
                 self.assertIn('已觸發', road.sign_status([nearby], [cls], 416, 50, 'follow'))
                 self.assertEqual(step(duration + 1.5, [nearby], [cls]), (0, 0, label))
 
+    def test_sign_size_mode_switch_preserves_tracks(self):
+        state = road.reset_actions()
+        rail = [0, 0, 31, 100]
+        self.assertIsNone(road.nearest_sign([rail], [1], 416, size_mode='width', rail_threshold=31))
+        self.assertEqual(road.nearest_sign([rail], [1], 416, size_mode='width'), 1)
+        self.assertEqual(road.apply_signs(.4, .5, [rail], [1], 416, 0, state,
+                                          size_mode='width'), (0, 0, 'rail'))
+        for now in range(1, 5):
+            road.apply_signs(.4, .5, [rail], [1], 416, now, state)
+        self.assertEqual(road.apply_signs(.4, .5, [rail], [1], 416, 5, state),
+                         (.4, .5, 'follow'))
+        signs = [rail, [100, 0, 160, 61]]
+        self.assertEqual(road.nearest_sign(signs, [1, 0], 416), 1)
+        self.assertEqual(road.nearest_sign(signs, [1, 0], 416, size_mode='width'), 0)
+
     def test_tracking_settings_change_live(self):
         box, shifted = [0, 0, 80, 80], [35, 0, 115, 80]
         for iou, gap, expected in ((.30, 3.0, 'follow'), (.50, 3.0, 'stop'),

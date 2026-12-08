@@ -51,6 +51,24 @@ FORMULAS = ("teammate", "slides")
 DEFAULTS = {"formula": "teammate", "kp": 0.18, "ki": 0.0, "kd": 0.008, "bias": 0.0,
             "min_speed": 0.10, "max_speed": 0.20, "turn_slowdown": 0.65, "angle_alpha": 0.35,
             "slew_per_second": 0.6, "max_output": 0.4, "allow_reverse": False}
+CONTROL_HELP = {
+    "confidence": "YOLO 保留偵測框的最低信心。",
+    "sign_size_threshold": "路牌觸發門檻，換算到寬 416 px。純框寬模式的平交道另有門檻。",
+    "rail_size_threshold": "純框寬模式的平交道門檻，換算到寬 416 px。",
+    "min_speed": "循線基準速度下限。",
+    "max_speed": "循線基準速度上限。",
+    "kp": "轉向對當前偏差的修正強度。",
+    "ki": "修正持續累積的偏差。",
+    "kd": "依偏差變化速度調整轉向。",
+    "bias": "補償車輛固定向一側偏移。",
+    "turn_slowdown": "轉彎時降低基準速度的強度。",
+    "angle_alpha": "越大越快跟上新的轉向角。",
+    "slew_per_second": "限制馬達出力每秒的變化幅度。",
+    "max_output": "限制每個馬達的最大出力。",
+    "far_fraction": "雙前視點的遠點垂直位置。",
+    "heading_weight": "雙前視點的朝向修正權重。",
+    "filter_tau": "雙前視點的平滑時間常數（秒）。",
+}
 # Largest |integral| so the I term cannot wind up
 INTEGRAL_LIMIT = 0.3
 # Predictions further outside the image than this are rejected
