@@ -119,7 +119,8 @@ class Runtime(CameraLoopRuntime):
         self.controller.min_speed = min(params["min_speed"], params["max_speed"])
         left, right, control_status = road.lane_motor_values(lines, self.controller, now, far)
         left, right, status = road.apply_signs(
-            left, right, boxes, classes, width, now, self.actions, params["sign_size_threshold"])
+            left, right, boxes, classes, width, now, self.actions, params["sign_size_threshold"],
+            track_iou=params["track_iou"], track_max_gap=params["track_max_gap"])
         if status in ("stop", "rail", "blocked"):
             self.controller.reset()
         if status == "blocked":

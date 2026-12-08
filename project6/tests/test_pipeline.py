@@ -141,6 +141,18 @@ class Project6SmokeTests(unittest.TestCase):
                 self.assertIn('已觸發', road.sign_status([nearby], [cls], 416, 50, 'follow'))
                 self.assertEqual(step(duration + 1.5, [nearby], [cls]), (0, 0, label))
 
+    def test_tracking_settings_change_live(self):
+        box, shifted = [0, 0, 80, 80], [35, 0, 115, 80]
+        for iou, gap, expected in ((.30, 3.0, 'follow'), (.50, 3.0, 'stop'),
+                                   (.30, 1.0, 'stop')):
+            with self.subTest(iou=iou, gap=gap):
+                state = road.reset_actions()
+                self.assertEqual(road.apply_signs(.4, .5, [box], [0], 416, 0, state),
+                                 (0, 0, 'stop'))
+                result = road.apply_signs(.4, .5, [shifted], [0], 416, 2.5, state,
+                                          track_iou=iou, track_max_gap=gap)
+                self.assertEqual(result[2], expected)
+
     def test_two_stop_signs_get_separate_triggers(self):
         first, second = [0, 0, 85, 85], [100, 0, 170, 70]
         state = road.reset_actions()

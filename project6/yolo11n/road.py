@@ -5,10 +5,10 @@ import numpy as np
 
 if __package__:
     from .utils.lane_mask import DEFAULT_PARAMS as TAPE_DEFAULTS, lane_mask
-    from .utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD
+    from .utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD, TRACK_SETTINGS
 else:
     from utils.lane_mask import DEFAULT_PARAMS as TAPE_DEFAULTS, lane_mask
-    from utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD
+    from utils.yolo_classes import SIGN_SIZE_THRESHOLD as SIGN_SIZE_THRESHOLD, TRACK_SETTINGS
 
 WORK_WIDTH, WORK_HEIGHT = 640, 480
 LOOKAHEAD_FRACTION = 0.8
@@ -72,8 +72,8 @@ def lane_center(lines, fraction=LOOKAHEAD_FRACTION):
 CONTROL_SETTINGS = {"formula": "teammate"}
 SLOW_FACTOR = 0.70
 STOP_SECONDS, RAIL_SECONDS = 2.0, 5.0
-TRACK_MIN_IOU = 0.30
-TRACK_MAX_GAP = 1.0  # Seconds since the last matching detection.
+TRACK_MIN_IOU = TRACK_SETTINGS["track_iou"][0]
+TRACK_MAX_GAP = TRACK_SETTINGS["track_max_gap"][0]  # Seconds since the last matching detection.
 
 def lane_motor_values(lines, controller, now, far_fraction=None):
     center = lane_center(lines)
@@ -117,9 +117,9 @@ class SignTracker:
         self.tracks = {}
         self.next_id = 1
 
-    def update(self, detections, now):
+    def update(self, detections, now, min_iou, max_gap):
         self.tracks = {track_id: track for track_id, track in self.tracks.items()
-                       if now - track['seen'] <= TRACK_MAX_GAP}
+                       if now - track['seen'] <= max_gap}
         tracked = {i: (tuple(map(float, box)), cls)
                    for i, (box, cls) in enumerate(detections) if cls in (0, 1)}
         matches = []
@@ -127,7 +127,7 @@ class SignTracker:
             for track_id, track in self.tracks.items():
                 if cls == track['class']:
                     overlap = box_iou(box, track['box'])
-                    if overlap >= TRACK_MIN_IOU:
+                    if overlap >= min_iou:
                         matches.append((overlap, i, track_id))
         assigned, used_ids = {}, set()
         for _, i, track_id in sorted(matches, reverse=True):
@@ -172,10 +172,11 @@ def sign_status(boxes, classes, width, threshold, status):
     return '、'.join(names[cls] for cls in sorted(set(classes))) + '（未過尺寸門檻）'
 
 
-def apply_signs(left, right, boxes, clss, frame_width, now, state, threshold=SIGN_SIZE_THRESHOLD):
+def apply_signs(left, right, boxes, clss, frame_width, now, state,
+                threshold=SIGN_SIZE_THRESHOLD, track_iou=TRACK_MIN_IOU, track_max_gap=TRACK_MAX_GAP):
     detections = [(box, int(cls)) for box, cls in zip(boxes, clss)]
     tracker = state['tracker']
-    track_ids = tracker.update(detections, now)
+    track_ids = tracker.update(detections, now, track_iou, track_max_gap)
     selected = select_sign(
         ((i, box, cls) for i, (box, cls) in enumerate(detections)
          if i not in track_ids or not tracker.tracks[track_ids[i]]['triggered']),

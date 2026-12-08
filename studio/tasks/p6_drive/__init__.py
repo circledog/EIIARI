@@ -1,7 +1,7 @@
 """Project 6 road-sign detection and lane following."""
 
 from project6.yolo11n.control import DEFAULTS
-from project6.yolo11n.utils.yolo_classes import SIGN_SIZE_THRESHOLD
+from project6.yolo11n.utils.yolo_classes import SIGN_SIZE_THRESHOLD, TRACK_SETTINGS
 from project6.yolo11n.control_dual import DUAL_DEFAULTS
 
 RANGES = {
@@ -27,6 +27,11 @@ TASK = {
          "step": .01, "label": "Sign confidence threshold", "live": True},
         {"name": "sign_size_threshold", "type": "float", "default": SIGN_SIZE_THRESHOLD,
          "min": 1, "max": 416, "step": 1, "label": "路牌尺寸門檻", "live": True},
+    ] + [
+        {"name": name, "type": "float", "default": default, "min": low, "max": high,
+         "step": step, "label": label, "help": help_text, "inline_help": True,
+         "group": "路牌追蹤", "live": True}
+        for name, (default, low, high, step, label, help_text) in TRACK_SETTINGS.items()
     ] + [
         {"name": name, "type": "float", "default": DEFAULTS[name], "min": lo, "max": hi,
          "step": step, "label": name, "group": "Control", "live": True}

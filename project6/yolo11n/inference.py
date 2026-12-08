@@ -13,14 +13,14 @@ if __package__:
     from .control_dual import DUAL_DEFAULTS, DualLookaheadController
     from .utils.drive_session import DriveSession
     from .utils.visualization import BBoxVisualization
-    from .utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, get_cls_dict
+    from .utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, TRACK_SETTINGS, get_cls_dict
 else:
     import road
     from control import DEFAULTS, SteeringController
     from control_dual import DUAL_DEFAULTS, DualLookaheadController
     from utils.drive_session import DriveSession
     from utils.visualization import BBoxVisualization
-    from utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, get_cls_dict
+    from utils.yolo_classes import CLASSES_LIST, CONTROL_CLASS_MAP, TRACK_SETTINGS, get_cls_dict
 
 
 DEFAULT_ENGINE = Path(__file__).resolve().parent / 'yolo/best_nano.engine'
@@ -33,7 +33,9 @@ CONTROL_RANGES = {
     'max_output': (0.0, 0.40, 0.01), 'far_fraction': (0.50, 0.75, 0.01),
     'heading_weight': (0.0, 2.0, 0.05), 'filter_tau': (0.0, 0.50, 0.01),
 }
+CONTROL_RANGES.update({name: tuple(spec[1:4]) for name, spec in TRACK_SETTINGS.items()})
 TUNING_DEFAULTS = dict(DEFAULTS, sign_size_threshold=road.SIGN_SIZE_THRESHOLD, **DUAL_DEFAULTS)
+TUNING_DEFAULTS.update({name: spec[0] for name, spec in TRACK_SETTINGS.items()})
 
 
 class LocalDetector:
@@ -135,14 +137,17 @@ class FrameProcessor:
                 self.controller.last_time = previous.last_time
             self.mode = mode
         for name, value in settings.items():
-            if name not in ('far_fraction', 'sign_size_threshold') and (mode == 'dual' or name not in DUAL_DEFAULTS):
+            if name in DEFAULTS or (mode == 'dual' and name in DUAL_DEFAULTS and name != 'far_fraction'):
                 setattr(self.controller, name, value)
         self.controller.min_speed = min(self.controller.min_speed, self.controller.max_speed)
         far = settings['far_fraction'] if mode == 'dual' else None
         now = time.monotonic()
         left, right, control_status = road.lane_motor_values(lines, self.controller, now, far)
         threshold = settings.get('sign_size_threshold', road.SIGN_SIZE_THRESHOLD)
-        left, right, status = road.apply_signs(left, right, boxes, classes, width, now, self.actions, threshold)
+        left, right, status = road.apply_signs(
+            left, right, boxes, classes, width, now, self.actions, threshold,
+            track_iou=settings.get('track_iou', road.TRACK_MIN_IOU),
+            track_max_gap=settings.get('track_max_gap', road.TRACK_MAX_GAP))
         if status in ('stop', 'rail', 'blocked'):
             self.controller.reset()
         cap = self.controller.max_output
