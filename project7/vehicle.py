@@ -8,6 +8,7 @@ KEYS = {"w": "forward", "a": "left", "s": "back", "d": "right",
         "ArrowUp": "forward", "ArrowLeft": "left", "ArrowDown": "back", "ArrowRight": "right"}
 MOTION = {"forward": (1, 1), "back": (-1, -1), "left": (-1, 1), "right": (1, -1)}
 LEASE = .65
+MAX_FRAME_AGE = .75
 
 
 def wheel_values(direction, power, trim):
@@ -27,7 +28,7 @@ class Vehicle:
         self.error = None
         self.detector = None
         self.manual = None
-        self.manual_until = self.auto_until = 0
+        self.manual_until = self.auto_until = self.inference_until = 0
         self.controls = (.15, .50, .17, 0., "left")
         self._lock = threading.Lock()
         self._closing = threading.Event()
@@ -42,7 +43,7 @@ class Vehicle:
 
     def move(self, key):
         with self._lock:
-            if self._closing.is_set() or self._session.active or not key:
+            if self._closing.is_set() or not self._watch.is_alive() or self._session.active or not key:
                 self.manual_until = 0
                 self.manual = None
                 if not self._session.active:
@@ -51,19 +52,21 @@ class Vehicle:
             self.manual = KEYS[key]
             now = time.monotonic()
             self.manual_until = now + LEASE
-            if now - self.frame_at <= .75:
+            if now - self.frame_at <= MAX_FRAME_AGE:
                 power, _, _, trim, _ = self.controls
                 self.robot.set_motors(*wheel_values(self.manual, power, trim))
 
     def start_auto(self, detector):
         with self._lock:
-            if self._closing.is_set() or self._session.active:
+            if self._closing.is_set() or not self._watch.is_alive() or self._session.active:
                 return False
             self.robot.stop()
             self.manual_until = 0
             self.detector = detector
             self.error = None
-            self.auto_until = time.monotonic() + 1.0
+            now = time.monotonic()
+            self.auto_until = now + 1.0
+            self.inference_until = now + MAX_FRAME_AGE
             return self._session.start()
 
     def heartbeat(self):
@@ -91,9 +94,17 @@ class Vehicle:
                     if frame is not None and frame is not self.preview:
                         self.preview, self.frame_at = frame, now
                     if self._session.active:
-                        if now > self.auto_until or now - self.frame_at > .75:
+                        if (not self._session.stopping
+                                and (now > self.auto_until or now > self.inference_until
+                                     or now - self.frame_at > MAX_FRAME_AGE)):
+                            if now > self.auto_until:
+                                self.error = "控制頁面連線逾時，馬達已停止"
+                            elif now - self.frame_at > MAX_FRAME_AGE:
+                                self.error = "相機影像逾時，馬達已停止"
+                            else:
+                                self.error = "推論逾時，馬達已停止"
                             self._session.stop()
-                    elif self.manual_until > now and now - self.frame_at <= .75:
+                    elif self.manual_until > now and now - self.frame_at <= MAX_FRAME_AGE:
                         power, _, _, trim, _ = self.controls
                         self.robot.set_motors(*wheel_values(self.manual, power, trim))
                     elif self.manual is not None:
@@ -119,13 +130,16 @@ class Vehicle:
                     raise ValueError("Invalid blocked score")
                 self.score = score
                 with self._lock:
-                    if time.monotonic() - taken > .75:
+                    now = time.monotonic()
+                    if now > self.inference_until or now - taken > MAX_FRAME_AGE:
+                        self.error = self.error or "推論逾時，馬達已停止"
                         session.stop()
                         return
                     power, threshold, turning, trim, direction = self.controls
                     if score < threshold:
                         direction, turning = "forward", power
-                    session.set_motors(*wheel_values(direction, turning, trim))
+                    if session.set_motors(*wheel_values(direction, turning, trim)):
+                        self.inference_until = now + MAX_FRAME_AGE
         except Exception as error:
             self.error = str(error)
 

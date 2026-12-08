@@ -1,6 +1,7 @@
 import io
 from pathlib import Path
 import tempfile
+import threading
 import time
 import unittest
 import zipfile
@@ -9,7 +10,7 @@ import cv2
 import numpy as np
 
 from project7 import data
-from project7.vehicle import LEASE, open_vehicle, wheel_values
+from project7.vehicle import LEASE, MAX_FRAME_AGE, open_vehicle, wheel_values
 
 
 class Project7Tests(unittest.TestCase):
@@ -75,4 +76,37 @@ class Project7Tests(unittest.TestCase):
                 time.sleep(.02)
             self.assertEqual(car.robot.left_motor.value, 0)
         finally:
+            self.assertTrue(car.close())
+
+    def test_stuck_inference_stops_even_with_fresh_frames_and_heartbeats(self):
+        car = open_vehicle("dummy")
+        entered = threading.Event()
+        release = threading.Event()
+
+        class Detector:
+            calls = 0
+
+            def predict(self, frame):
+                self.calls += 1
+                if self.calls > 1:
+                    entered.set()
+                    release.wait(3)
+                return .1
+
+        try:
+            self.assertTrue(car.start_auto(Detector()))
+            self.assertTrue(entered.wait(.6))
+            self.assertGreater(car.robot.left_motor.value, 0)
+            frame_at = car.frame_at
+            deadline = time.monotonic() + MAX_FRAME_AGE + .4
+            while car.robot.left_motor.value and time.monotonic() < deadline:
+                car.heartbeat()
+                time.sleep(.02)
+            self.assertGreater(car.frame_at, frame_at)
+            self.assertTrue(car.active)
+            self.assertEqual(car.robot.left_motor.value, 0)
+            self.assertEqual(car.robot.right_motor.value, 0)
+            self.assertIn("推論逾時", car.error)
+        finally:
+            release.set()
             self.assertTrue(car.close())
