@@ -1,0 +1,19 @@
+{% if handler.studio.role == "car" %}
+<div class="row">
+  <label><input id="p6-drive-confirm" type="checkbox"> 已確認跑道淨空</label>
+  <button id="p6-drive-go" class="primary" disabled>啟動自主避障</button>
+  <button id="p6-drive-stop" disabled>停止馬達</button>
+</div>
+<p id="p6-drive-status" role="status">啟動任務後先確認推論預覽。</p>
+<p id="p6-drive-sign"></p>
+<h3>TensorRT 模型</h3>
+<p>在電腦訓練並匯出 Project 7 的 ONNX，再上傳至此轉換。</p>
+<div class="row">
+  <input id="p6-onnx" type="file" accept=".onnx" aria-label="Project 7 ONNX 模型">
+  <button id="p6-upload" disabled>上傳 ONNX</button>
+  <button id="p6-convert" disabled>轉換 TensorRT</button>
+</div>
+<p id="p6-model-status" role="status">讀取模型狀態…</p>
+<pre id="p6-convert-log" class="telemetry"></pre>
+<script src="{{ static_url('p6_drive.js') }}" defer></script>
+{% end %}

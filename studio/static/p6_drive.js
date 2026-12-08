@@ -1,9 +1,11 @@
 (function () {
+  const p7 = window.STUDIO_TASK.id === "p7_drive";
+  const endpoint = p7 ? "/api/p7/model" : "/api/p6/model";
   const get = id => document.getElementById("p6-" + id);
   const confirm = get("drive-confirm"), status = get("drive-status");
   let state = {}, runner = null, other = null, model = {}, busy = false, issuing = false;
   let logId = null, logOffset = 0, logTail = "";
-  const labels = {preview: "預覽", follow: "循線", stop: "停止標誌：暫停",
+  const labels = {preview: "預覽", driving: "自主避障中", follow: "循線", stop: "停止標誌：暫停",
     rail: "平交道：暫停", pedestrian: "行人：減速", blocked: "道路封閉：已停車",
     "no lane": "缺少車道線：馬達已停", button: "馬達已停", watchdog: "推論逾時：已停車",
     camera_stalled: "相機沒有更新：已停車", loop_error: "推論失敗：已停車"};
@@ -12,7 +14,8 @@
     get("drive-go").disabled = issuing || !running || !state.preview_ready || !state.motors_ready ||
       state.driving || state.blocked || !confirm.checked;
     get("drive-stop").disabled = !running;
-    get("drive-sign").textContent = running && state.preview_ready && state.sign ? "路牌：" + state.sign : "";
+    get("drive-sign").textContent = running && state.preview_ready && state.sign ? "路牌：" + state.sign :
+      p7 && typeof state.score === "number" ? "障礙分數：" + state.score.toFixed(2) : "";
     get("upload").disabled = busy || model.busy || !get("onnx").files.length;
     get("convert").disabled = busy || model.busy || !model.converter ||
       !model.source || !!(model.missing_modules && model.missing_modules.length);
@@ -24,7 +27,7 @@
   }
   async function modelStatus(showError) {
     try {
-      const res = await api("GET", "/api/p6/model");
+      const res = await api("GET", endpoint);
       if (res.status !== 200) throw Error(res.data.error);
       const wasReady = model.engine;
       model = res.data;
@@ -71,7 +74,7 @@
     status.textContent = value.blocked ? "道路封閉，確認跑道後再重新啟動任務。" :
       !value.motors_ready ? "實體馬達無法使用，目前只能預覽。" :
       !value.preview_ready ? "等待即時推論畫面…" :
-      (labels[value.status] || value.status) + " · " + (value.mode === "dual" ? "雙前視點" : "單前視點");
+      (labels[value.status] || value.status) + (p7 ? "" : " · " + (value.mode === "dual" ? "雙前視點" : "單前視點"));
     update();
   };
   async function drive(name) {
@@ -108,13 +111,13 @@
     }
     const body = new FormData();
     body.append("model", file);
-    const response = await fetch("/api/p6/model", {method: "POST", body: body,
+    const response = await fetch(endpoint, {method: "POST", body: body,
       headers: {"X-XSRFToken": cookie("_xsrf")}});
     const data = await response.json();
     if (response.ok) get("onnx").value = "";
     return {status: response.status, data: data};
   });
-  get("convert").onclick = () => modelAction(() => api("POST", "/api/p6/model/convert", {}));
+  get("convert").onclick = () => modelAction(() => api("POST", endpoint + "/convert", {}));
   update();
   modelStatus(true);
   setInterval(() => { if (!busy && model.busy) modelStatus(false); }, 1500);

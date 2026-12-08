@@ -1,0 +1,28 @@
+<h3>工作區</h3>
+<div id="p6-empty" class="p6-empty">空</div>
+<div id="p6-photo-box" class="p6-photo-box hidden">
+  <img id="p6-photo" alt="已拍攝的照片，點選影像可標目標點" draggable="false">
+  <span id="p6-point" class="p6-point hidden"></span>
+</div>
+<p id="p6-status" class="muted" role="status">先啟動任務，等待左側預覽。</p>
+<div class="row">
+  <button id="p6-capture" class="primary" disabled>拍照</button>
+  <button id="p6-save-point" disabled>存為可通行 free</button>
+  <button id="p6-save-plain" disabled>存為有障礙 blocked</button>
+  <button id="p6-clear" disabled>清除標點</button>
+  <button id="p6-discard" disabled>捨棄照片</button>
+</div>
+<h3>資料集</h3>
+<p id="p6-counts">讀取中…</p>
+<button id="p6-pack" disabled>檢查並下載 ZIP</button>
+<script src="{{ static_url('p6_capture.js') }}" defer></script>
+<h3>採集時移車</h3>
+<p>相機就緒後，按住 WASD、方向鍵或下方按鈕移車。放開即停。</p>
+<div id="p7-pad" class="row">
+  <button data-key="w">W</button><button data-key="a">A</button><button data-key="s">S</button><button data-key="d">D</button>
+  <button data-key="ArrowUp">↑</button><button data-key="ArrowLeft">←</button><button data-key="ArrowDown">↓</button><button data-key="ArrowRight">→</button>
+</div>
+<label>前進出力 <input id="p7-power" type="range" min=".03" max=".30" step=".01" value=".15"></label>
+<label>左右輪配平 <input id="p7-trim" type="range" min="-.5" max=".5" step=".01" value="0"></label>
+<p class="muted small">配平往左增加右輪相對出力，往右增加左輪相對出力。</p>
+<script src="{{ static_url('p7_manual.js') }}" defer></script>

@@ -106,6 +106,10 @@ class CameraLoopRuntime(TaskRuntime):
             # Run it
             t.start()
 
+    def check_motion_deadline(self, now):
+        """Optional deadlines evaluated under the motor lock."""
+        pass
+
     # Watchdog thread: stop when steps stop succeeding
     def _watchdog(self):
         # Until close()
@@ -113,7 +117,10 @@ class CameraLoopRuntime(TaskRuntime):
             # Read the state atomically
             with self.lock:
                 # Driving but no good step for too long
-                late = self.driving and time.monotonic() - self.last_ok > self.safety_timeout()
+                now = time.monotonic()
+                late = self.driving and now - self.last_ok > self.safety_timeout()
+                if self.driving and not late:
+                    self.check_motion_deadline(now)
             # Stop
             if late:
                 # Safety stop

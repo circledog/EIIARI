@@ -51,37 +51,44 @@ class CountsApi(BaseHandler):
 
 
 class PackApi(BaseHandler):
+    task_id = "p6_capture"
+    pack = staticmethod(pack)
+    root = staticmethod(photo_root)
+
     @api_auth
     async def post(self):
         manager = self.studio.manager
-        if getattr(manager, "p6_packing", False):
+        if getattr(manager, self.task_id + "_packing", False):
             raise tornado.web.HTTPError(409, "A dataset is already being packaged")
-        folder = config.home_dir("exports", "p6_capture")
+        folder = config.home_dir("exports", self.task_id)
         token = uuid.uuid4().hex
         path = os.path.join(folder, token + ".zip")
-        manager.p6_packing = True
+        setattr(manager, self.task_id + "_packing", True)
         try:
             for old in os.scandir(folder):
                 if old.name.endswith(".zip") and time.time() - old.stat().st_mtime > 3600:
                     os.remove(old.path)
-            await IOLoop.current().run_in_executor(None, pack, photo_root(), path)
+            await IOLoop.current().run_in_executor(None, self.pack, self.root(), path)
         except (OSError, ValueError) as exc:
             if os.path.isfile(path):
                 os.remove(path)
             raise tornado.web.HTTPError(400, str(exc))
         finally:
-            manager.p6_packing = False
+            setattr(manager, self.task_id + "_packing", False)
         self.write_json({"id": token})
 
 
 class DownloadApi(BaseHandler):
+    task_id = "p6_capture"
+    filename = "project6_photos.zip"
+
     @api_auth
     async def get(self, token):
-        path = config.home_file("exports", "p6_capture", token + ".zip")
+        path = config.home_file("exports", self.task_id, token + ".zip")
         if not os.path.isfile(path):
             raise tornado.web.HTTPError(404, "Package expired; rebuild it")
         self.set_header("Content-Type", "application/zip")
-        self.set_header("Content-Disposition", 'attachment; filename="project6_photos.zip"')
+        self.set_header("Content-Disposition", 'attachment; filename="%s"' % self.filename)
         self.set_header("Content-Length", os.path.getsize(path))
         try:
             with open(path, "rb") as handle:

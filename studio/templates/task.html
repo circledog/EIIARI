@@ -8,15 +8,15 @@
   <section class="card view">
     <div class="video-box"><img id="video" alt=""><div id="video-msg" class="video-msg">任務未啟動</div></div>
     <div id="video-stats" class="muted small"></div>
-    {% if task["id"] != "p6_capture" %}{% include "task_controls.html" %}{% end %}
-    {% if task["id"] != "p6_capture" %}<div id="task-body">{% if body %}{% raw body %}{% end %}</div>{% end %}
+    {% if task["id"] not in ("p6_capture", "p7_capture") %}{% include "task_controls.html" %}{% end %}
+    {% if task["id"] not in ("p6_capture", "p7_capture") %}<div id="task-body">{% if body %}{% raw body %}{% end %}</div>{% end %}
   </section>
   <section class="card">
-    {% if task["id"] == "p6_capture" %}
+    {% if task["id"] in ("p6_capture", "p7_capture") %}
       {% include "task_controls.html" %}
       {% if body %}{% raw body %}{% end %}
     {% end %}
-    <div{% if task["id"] == "p6_capture" %} hidden{% end %}>
+    <div{% if task["id"] in ("p6_capture", "p7_capture") %} hidden{% end %}>
     <h3>參數</h3>
     <div class="row">
       <select id="preset"><option value="">（預設值）</option></select>

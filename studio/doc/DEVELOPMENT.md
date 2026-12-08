@@ -155,3 +155,5 @@ python -m studio --role pc --camera dummy --address 0.0.0.0 --port 8891
 首次設定測試站時才需要 `set-password`。從同一區網用伺服器 IP 的 8891 埠開啟測試站。GitHub Actions 在 push 與 PR 檢查 Project 6、Studio 登入與採集、啟動依賴及網頁操作。實機 TensorRT 和馬達驗收見 [Studio README](../README.md#project-6-冒煙測試)。
 
 PC 網站若需要部署時保持入口可用，可讓反向代理指向目前版本。新版使用另一埠啟動，先用 `curl --fail http://127.0.0.1:8891/healthz` 檢查 Web 回應，再登入確認要使用的頁面，通過後重載代理設定切流量。WebSocket 與進行中的任務仍可能需要重新連線。車端部署須先停止任務再重啟，避免兩個版本同時使用相機、馬達或 TensorRT。
+
+Project 7 的採集和推論分別由 [p7_capture](../tasks/p7_capture) 與 [p7_drive](../tasks/p7_drive) 提供。兩者沿用 Studio 任務程序的相機預覽與斷線保護，資料寫入 Studio 的 `recordings/p7_capture`，引擎位於 `models/p7_drive`。推論共用 [Project 7 脫困策略](../../project7/recovery.py)，轉檔工作呼叫 `python -m project7.tensorrt`。CI 會跑 [Studio Project 7 測試](../tests/test_p7.py) 和 Project 7 核心測試。
