@@ -13,7 +13,7 @@
 
 | 工作 | 入口 |
 |---|---|
-| 採集和標點 | [ui.py](../ui.py) 的 `CapturePanel`，沿用 [Project 6 儲存格式](../../project6/photo_storage.py) |
+| 採集和標點 | [Capture.ipynb](../Capture.ipynb) 的 `CapturePanel`，沿用 [Project 6 儲存格式](../../project6/photo_storage.py) |
 | 資料包、分類與可選標點 | [data.py](../data.py)，`free/blocked` 各自可放 `with_target/without_target` 或平放 |
 | 訓練與匯出 | [train.py](../train.py) 和 [model.py](../model.py)，ONNX 固定 batch 1、opset 11 |
 | 車上轉換、載入與推論 | [tensorrt.py](../tensorrt.py)，先驗證候選 engine 再更新輸出 |
