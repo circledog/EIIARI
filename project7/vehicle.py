@@ -1,0 +1,156 @@
+"""JetBot camera and motor control with independent timeouts."""
+import threading
+import time
+
+from project6.yolo11n.utils.drive_session import DriveSession
+
+KEYS = {"w": "forward", "a": "left", "s": "back", "d": "right",
+        "ArrowUp": "forward", "ArrowLeft": "left", "ArrowDown": "back", "ArrowRight": "right"}
+MOTION = {"forward": (1, 1), "back": (-1, -1), "left": (-1, 1), "right": (1, -1)}
+LEASE = .65
+
+
+def wheel_values(direction, power, trim):
+    left, right = MOTION[direction]
+    left *= 1 + max(0, trim)
+    right *= 1 + max(0, -trim)
+    scale = min(power, .40 / max(abs(left), abs(right)))
+    return left * scale, right * scale
+
+
+class Vehicle:
+    def __init__(self, camera, robot, sample_interval=.03):
+        self.camera, self.robot = camera, robot
+        self.preview = None
+        self.frame_at = 0
+        self.score = None
+        self.error = None
+        self.detector = None
+        self.manual = None
+        self.manual_until = self.auto_until = 0
+        self.controls = (.15, .50, .17, 0., "left")
+        self._lock = threading.Lock()
+        self._closing = threading.Event()
+        self._session = DriveSession(robot, self._infer)
+        self._interval = sample_interval
+        self._watch = threading.Thread(target=self._watchdog, daemon=True)
+        self._watch.start()
+
+    def update_controls(self, power, threshold, turning, trim, direction):
+        with self._lock:
+            self.controls = power, threshold, turning, trim, direction
+
+    def move(self, key):
+        with self._lock:
+            if self._closing.is_set() or self._session.active or not key:
+                self.manual_until = 0
+                self.manual = None
+                if not self._session.active:
+                    self.robot.stop()
+                return
+            self.manual = KEYS[key]
+            now = time.monotonic()
+            self.manual_until = now + LEASE
+            if now - self.frame_at <= .75:
+                power, _, _, trim, _ = self.controls
+                self.robot.set_motors(*wheel_values(self.manual, power, trim))
+
+    def start_auto(self, detector):
+        with self._lock:
+            if self._closing.is_set() or self._session.active:
+                return False
+            self.robot.stop()
+            self.manual_until = 0
+            self.detector = detector
+            self.error = None
+            self.auto_until = time.monotonic() + 1.0
+            return self._session.start()
+
+    def heartbeat(self):
+        with self._lock:
+            if self._session.active and not self._session.stopping:
+                self.auto_until = time.monotonic() + 1.0
+
+    @property
+    def active(self):
+        return self._session.active
+
+    def stop(self):
+        with self._lock:
+            self.manual_until = 0
+            self.manual = None
+            self.auto_until = 0
+            self._session.stop()
+
+    def _watchdog(self):
+        try:
+            while not self._closing.wait(self._interval):
+                with self._lock:
+                    frame = self.camera.read()
+                    now = time.monotonic()
+                    if frame is not None and frame is not self.preview:
+                        self.preview, self.frame_at = frame, now
+                    if self._session.active:
+                        if now > self.auto_until or now - self.frame_at > .75:
+                            self._session.stop()
+                    elif self.manual_until > now and now - self.frame_at <= .75:
+                        power, _, _, trim, _ = self.controls
+                        self.robot.set_motors(*wheel_values(self.manual, power, trim))
+                    elif self.manual is not None:
+                        self.manual = None
+                        self.manual_until = 0
+                        self.robot.stop()
+        except Exception as error:
+            self.error = str(error)
+            self.stop()
+
+    def _infer(self, session):
+        previous = None
+        try:
+            while not session.stopping:
+                with self._lock:
+                    frame, taken = self.preview, self.frame_at
+                if frame is None or frame is previous:
+                    time.sleep(.01)
+                    continue
+                previous = frame
+                score = self.detector.predict(frame)
+                if not 0 <= score <= 1:
+                    raise ValueError("Invalid blocked score")
+                self.score = score
+                with self._lock:
+                    if time.monotonic() - taken > .75:
+                        session.stop()
+                        return
+                    power, threshold, turning, trim, direction = self.controls
+                    if score < threshold:
+                        direction, turning = "forward", power
+                    session.set_motors(*wheel_values(direction, turning, trim))
+        except Exception as error:
+            self.error = str(error)
+
+    def close(self):
+        self._closing.set()
+        self.stop()
+        self._watch.join(.75)
+        if not self._session.wait(.75) or self._watch.is_alive():
+            return False
+        self.camera.stop()
+        return True
+
+
+def open_vehicle(source):
+    # The Studio adapter loads Project 4's nonblocking, latest-frame camera sources.
+    from studio.hardware import FakeRobot, open_robot
+    from camera import open_camera
+
+    if source == "dummy":
+        class TestRobot(FakeRobot):
+            def set_motors(self, left, right):
+                self.left_motor.value = left
+                self.right_motor.value = right
+        robot = TestRobot()
+    else:
+        robot = open_robot(allow_fake=False)[0]
+    camera = open_camera(source, width=320, height=240)
+    return Vehicle(camera, robot)

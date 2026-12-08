@@ -1,0 +1,78 @@
+import io
+from pathlib import Path
+import tempfile
+import time
+import unittest
+import zipfile
+
+import cv2
+import numpy as np
+
+from project7 import data
+from project7.vehicle import LEASE, open_vehicle, wheel_values
+
+
+class Project7Tests(unittest.TestCase):
+    def test_optional_points_round_trip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            img = np.zeros((40, 60, 3), dtype=np.uint8)
+            _, jpeg = cv2.imencode(".jpg", img)
+            data.save_sample(root / "capture", "free", img.shape, jpeg.tobytes(), (.5, .5))
+            img[:12] = 255
+            _, jpeg = cv2.imencode(".jpg", img)
+            data.save_sample(root / "capture", "blocked", img.shape, jpeg.tobytes())
+            archive = data.pack(root / "capture", root / "dataset.zip")
+            imported = data.unpack(archive.read_bytes(), root / "imported")
+            rows = dict((label, path) for path, label in data.samples(imported))
+            self.assertIsNotNone(data.read_point(rows[0], 60, 40))
+            self.assertIsNone(data.read_point(rows[1], 60, 40))
+
+    def test_unmarked_batch_trains_classification_only(self):
+        import torch
+        from project7.train import loss_for
+
+        output = torch.zeros(2, 4, requires_grad=True)
+        labels = torch.tensor([0, 1])
+        points = torch.tensor([[0., 0.], [.7, .8]])
+        absent = torch.tensor([False, False])
+        expected = torch.nn.functional.cross_entropy(output[:, :2], labels)
+        self.assertAlmostEqual(loss_for(output, labels, points, absent).item(), expected.item())
+        loss_for(output, labels, points, torch.tensor([False, True])).backward()
+        self.assertEqual(output.grad[0, 2:].abs().sum().item(), 0)
+        self.assertGreater(output.grad[1, 2:].abs().sum().item(), 0)
+
+    def test_zip_rejects_parent_paths(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("../outside.jpg", b"image")
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "Unsafe"):
+                data.unpack(buffer.getvalue(), folder)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_trim_increases_correct_side_and_caps_output(self):
+        self.assertEqual(wheel_values("forward", .2, 0), (.2, .2))
+        left, right = wheel_values("forward", .2, -.5)
+        self.assertAlmostEqual(left, .2)
+        self.assertAlmostEqual(right, .3)
+        self.assertLessEqual(max(wheel_values("forward", .3, .5)), .4)
+
+    def test_manual_lease_expires_without_input(self):
+        car = open_vehicle("dummy")
+        try:
+            deadline = time.monotonic() + 1
+            while car.preview is None and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertIsNotNone(car.preview)
+            car.move("ArrowUp")
+            self.assertGreater(car.robot.left_motor.value, 0)
+            car.move(None)
+            self.assertEqual(car.robot.left_motor.value, 0)
+            car.move("w")
+            deadline = time.monotonic() + LEASE + .5
+            while car.robot.left_motor.value and time.monotonic() < deadline:
+                time.sleep(.02)
+            self.assertEqual(car.robot.left_motor.value, 0)
+        finally:
+            self.assertTrue(car.close())
