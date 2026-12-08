@@ -4,6 +4,8 @@ import time
 
 from project6.yolo11n.utils.drive_session import DriveSession
 
+from .recovery import Recovery
+
 KEYS = {"w": "forward", "a": "left", "s": "back", "d": "right",
         "ArrowUp": "forward", "ArrowLeft": "left", "ArrowDown": "back", "ArrowRight": "right"}
 MOTION = {"forward": (1, 1), "back": (-1, -1), "left": (-1, 1), "right": (1, -1)}
@@ -27,6 +29,8 @@ class Vehicle:
         self.score = None
         self.error = None
         self.detector = None
+        self.recovery_status = ""
+        self.turn_deadline = 0
         self.manual = None
         self.manual_until = self.auto_until = self.inference_until = 0
         self.controls = (.15, .50, .17, 0., "left")
@@ -63,6 +67,8 @@ class Vehicle:
             self.robot.stop()
             self.manual_until = 0
             self.detector = detector
+            self.recovery_status = ""
+            self.turn_deadline = 0
             self.error = None
             now = time.monotonic()
             self.auto_until = now + 1.0
@@ -104,6 +110,9 @@ class Vehicle:
                             else:
                                 self.error = "推論逾時，馬達已停止"
                             self._session.stop()
+                        elif self.turn_deadline and now >= self.turn_deadline:
+                            self._session.set_motors(0, 0)
+                            self.turn_deadline = 0
                     elif self.manual_until > now and now - self.frame_at <= MAX_FRAME_AGE:
                         power, _, _, trim, _ = self.controls
                         self.robot.set_motors(*wheel_values(self.manual, power, trim))
@@ -117,6 +126,7 @@ class Vehicle:
 
     def _infer(self, session):
         previous = None
+        recovery = Recovery()
         try:
             while not session.stopping:
                 with self._lock:
@@ -136,9 +146,15 @@ class Vehicle:
                         session.stop()
                         return
                     power, threshold, turning, trim, direction = self.controls
-                    if score < threshold:
-                        direction, turning = "forward", power
-                    if session.set_motors(*wheel_values(direction, turning, trim)):
+                    direction, power = recovery.choose(now, score >= threshold, direction, power, turning)
+                    self.recovery_status = recovery.status
+                    if recovery.failed:
+                        self.error = recovery.status
+                        session.stop()
+                        return
+                    self.turn_deadline = recovery.turn_until if direction in ("left", "right") else 0
+                    wheels = wheel_values(direction, power, trim) if direction else (0, 0)
+                    if session.set_motors(*wheels):
                         self.inference_until = now + MAX_FRAME_AGE
         except Exception as error:
             self.error = str(error)

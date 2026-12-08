@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from project7 import data
+from project7.recovery import Recovery
 from project7.vehicle import LEASE, MAX_FRAME_AGE, open_vehicle, wheel_values
 
 
@@ -109,4 +110,45 @@ class Project7Tests(unittest.TestCase):
             self.assertIn("推論逾時", car.error)
         finally:
             release.set()
+            self.assertTrue(car.close())
+
+    def test_recovery_changes_side_and_waits_for_three_clear_frames(self):
+        recovery = Recovery()
+
+        def choose(now, blocked):
+            return recovery.choose(now, blocked, "left", .2, .18)
+
+        self.assertEqual(choose(0, True), ("left", .18))
+        self.assertEqual(choose(1.5, True), (None, 0))
+        self.assertEqual(choose(1.8, True), ("right", .12))
+        self.assertEqual(choose(1.9, False), (None, 0))
+        self.assertEqual(choose(2.0, True), ("right", .12))
+        self.assertEqual(choose(2.1, False), (None, 0))
+        self.assertEqual(choose(2.2, False), (None, 0))
+        self.assertEqual(choose(2.3, False), ("forward", .2))
+
+    def test_persistent_obstacle_stops_autonomous_session(self):
+        car = open_vehicle("dummy")
+
+        class Blocked:
+            def predict(self, frame):
+                return .99
+
+        try:
+            self.assertTrue(car.start_auto(Blocked()))
+            deadline = time.monotonic() + 5
+            directions = set()
+            while car.active and time.monotonic() < deadline:
+                car.heartbeat()
+                if "脫困" in car.recovery_status:
+                    direction = car.robot.left_motor.value
+                    if direction:
+                        directions.add(direction > 0)
+                time.sleep(.02)
+            self.assertEqual(directions, {True, False})
+            self.assertFalse(car.active)
+            self.assertEqual(car.error, "脫困失敗，請接手")
+            self.assertEqual(car.robot.left_motor.value, 0)
+            self.assertEqual(car.robot.right_motor.value, 0)
+        finally:
             self.assertTrue(car.close())

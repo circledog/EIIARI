@@ -319,6 +319,8 @@ class InferencePanel(DrivePanel):
         super().refresh()
         if self.car is not None and self.car.score is not None:
             self.score.value = self.car.score
+        if self.car is not None and self.car.active and not self.car.error:
+            self.status.value = self.car.recovery_status or "自主避障中"
         if getattr(self.heartbeat, self.playing_trait) and (self.car is None or not self.car.active):
             self.heartbeat.set_trait(self.playing_trait, False)
             if self.car is not None and not self.car.error:
