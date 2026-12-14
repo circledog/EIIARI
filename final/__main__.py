@@ -16,7 +16,7 @@ def main():
     mission = Delivery(roads, **order)
     while mission.phase != "complete":
         print(mission.phase, " → ".join(mission.route))
-        action = input("輸入下一站 ID、封路 block、已取貨 pickup、已卸貨 dropoff 或離開 quit > ").strip()
+        action = input("輸入下一站 ID、角錐 cone、封路 closure、已取貨 pickup、已卸貨 dropoff 或離開 quit > ").strip()
         if action == "quit":
             return
         try:
@@ -24,8 +24,8 @@ def main():
                 mission.confirm_pickup()
             elif action == "dropoff":
                 mission.confirm_dropoff()
-            elif action == "block":
-                mission.block_next()
+            elif action in ("cone", "closure"):
+                print(mission.encounter(action))
             else:
                 mission.arrive(action)
         except ValueError as error:

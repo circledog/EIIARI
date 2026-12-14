@@ -23,7 +23,8 @@ class Editor:
             ("辨識站點照片", self.photo), ("設定取送貨", self.plan),
             ("已取貨", lambda: self.update_mission("confirm_pickup")),
             ("已卸貨", lambda: self.update_mission("confirm_dropoff")),
-            ("封閉下一路段", lambda: self.update_mission("block_next")),
+            ("發現角錐", lambda: self.update_mission("encounter", "cone")),
+            ("道路封閉", lambda: self.update_mission("encounter", "closure")),
         ):
             tk.Button(toolbar, text=label, command=action).pack(side="left")
         self.canvas = tk.Canvas(window, width=840, height=500, bg="#f8fafc")
@@ -78,7 +79,8 @@ class Editor:
         turn = simpledialog.askstring("單向路段", "轉向（straight / left / right）", initialvalue="straight")
         if turn is not None:
             try:
-                self.roads.add_edge(self.selected, station, turn=turn)
+                zone = simpledialog.askstring("賽道區", "blue / green / red（可留空）")
+                self.roads.add_edge(self.selected, station, turn=turn, zone=zone or None)
             except ValueError as error:
                 messagebox.showerror("路段", str(error))
         self.selected = None
@@ -108,8 +110,10 @@ class Editor:
             self.status.set("請先設定取送貨")
             return
         try:
-            getattr(self.mission, action)(*args)
+            message = getattr(self.mission, action)(*args)
             self.show_mission()
+            if message:
+                self.status.set(message + "　" + self.status.get())
         except ValueError as error:
             self.status.set(str(error))
             self.draw()

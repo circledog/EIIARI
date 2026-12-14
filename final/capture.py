@@ -6,13 +6,19 @@ import zipfile
 
 from project6 import photo_storage
 
-LABELS = ("free", "physical", "decoy", "unknown")
+LABELS = ("free", "physical", "unknown")
+SIGN_AUTHENTICITY = ("unknown", "real", "fake")
+CONE_PLACEMENT = ("unknown", "fixed", "dynamic")
 SIGNS = ("none", "stop", "pedestrian", "rail", "blocked")
 
 
-def save(root, shape, jpeg, point, label, sign, session, station):
+def save(root, shape, jpeg, point, label, sign, session, station, authenticity="unknown", cone="unknown", zone=""):
     if label not in LABELS or sign not in SIGNS or not session.strip():
         raise ValueError("請選擇路況、路牌並填寫採集場次")
+    if authenticity not in SIGN_AUTHENTICITY or cone not in CONE_PLACEMENT:
+        raise ValueError("路牌真偽或角錐資料無效")
+    if (sign == "none" and authenticity != "unknown") or (label != "physical" and cone != "unknown"):
+        raise ValueError("真偽須搭配路牌，角錐位置須搭配實體路障")
     token = uuid.uuid4().hex
     root = Path(root)
     relative = photo_storage.save(root / label, token, shape, jpeg, point)
@@ -21,6 +27,7 @@ def save(root, shape, jpeg, point, label, sign, session, station):
     temporary = sidecar.with_suffix(".part")
     try:
         meta = {"image": image.relative_to(root).as_posix(), "label": label, "sign": sign,
+                "sign_authenticity": authenticity, "cone_placement": cone, "zone": zone.strip() or None,
                 "session": session.strip(), "station": station.strip() or None, "target": point}
         temporary.write_text(json.dumps(meta, ensure_ascii=False) + "\n", encoding="utf-8")
         temporary.replace(sidecar)
@@ -35,7 +42,7 @@ def save(root, shape, jpeg, point, label, sign, session, station):
 
 def samples(root):
     root = Path(root)
-    for label in LABELS:
+    for label in LABELS + ("decoy",):
         for _, _, source in photo_storage.samples(root / label):
             image = Path(source)
             metadata = image.with_suffix(".json")
