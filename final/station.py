@@ -2,24 +2,43 @@
 from pathlib import Path
 
 
-def identify(roads, image, photo_root):
+def marker_id(image, min_fraction=0):
+    """Return a visible machine-readable identifier, or None."""
     import cv2
-
     if image is None:
         raise ValueError("無法讀取站點圖")
-    qr, _, _ = cv2.QRCodeDetector().detectAndDecode(image)
+    qr, corners, _ = cv2.QRCodeDetector().detectAndDecode(image)
     if qr:
-        return roads.marker_station(qr)
+        return qr if marker_large_enough(corners, image, min_fraction) else None
     if hasattr(cv2, "aruco") and hasattr(cv2.aruco, "DICT_APRILTAG_36h11"):
         api = cv2.aruco
         dictionary = api.getPredefinedDictionary(api.DICT_APRILTAG_36h11)
         detect = api.ArucoDetector(dictionary).detectMarkers if hasattr(api, "ArucoDetector") else (
             lambda frame: api.detectMarkers(frame, dictionary))
-        _, ids, _ = detect(image)
+        corners, ids, _ = detect(image)
         if ids is not None:
             if len(ids) != 1:
                 raise ValueError("畫面有多個 AprilTag，請確認站點")
-            return roads.marker_station("apriltag:" + str(int(ids[0][0])))
+            if marker_large_enough(corners[0], image, min_fraction):
+                return "apriltag:" + str(int(ids[0][0]))
+    return None
+
+
+def marker_large_enough(corners, image, min_fraction):
+    if not min_fraction:
+        return True
+    if corners is None:
+        return False
+    import cv2
+    _, _, width, height = cv2.boundingRect(corners.reshape(-1, 2))
+    return min(width, height) >= min_fraction * min(image.shape[:2])
+
+
+def identify(roads, image, photo_root):
+    import cv2
+    marker = marker_id(image)
+    if marker:
+        return roads.marker_station(marker)
 
     orb = cv2.ORB_create(nfeatures=1000)
     _, query = orb.detectAndCompute(image, None)

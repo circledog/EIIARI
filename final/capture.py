@@ -9,7 +9,7 @@ from project6 import photo_storage
 LABELS = ("free", "physical", "unknown")
 SIGN_AUTHENTICITY = ("unknown", "real", "fake")
 CONE_PLACEMENT = ("unknown", "fixed", "dynamic")
-SIGNS = ("none", "stop", "pedestrian", "rail", "blocked")
+SIGNS = ("none", "stop", "pedestrian", "rail", "blocked", "decoy")
 
 
 def save(root, shape, jpeg, point, label, sign, session, station, authenticity="unknown", cone="unknown", zone=""):
@@ -19,6 +19,8 @@ def save(root, shape, jpeg, point, label, sign, session, station, authenticity="
         raise ValueError("路牌真偽或角錐資料無效")
     if (sign == "none" and authenticity != "unknown") or (label != "physical" and cone != "unknown"):
         raise ValueError("真偽須搭配路牌，角錐位置須搭配實體路障")
+    if sign == "decoy" and authenticity != "fake":
+        raise ValueError("干擾圖卡請標為假路牌")
     token = uuid.uuid4().hex
     root = Path(root)
     relative = photo_storage.save(root / label, token, shape, jpeg, point)
