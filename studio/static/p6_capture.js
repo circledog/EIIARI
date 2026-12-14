@@ -1,4 +1,6 @@
 (function () {
+  const p7 = window.STUDIO_TASK.id === "p7_capture";
+  const photos = p7 ? "/api/p7/photos" : "/api/p6/photos";
   const get = id => document.getElementById("p6-" + id);
   const photo = get("photo"), marker = get("point"), status = get("status");
   let draft = null, point = null, busy = false, ready = false, connected = false;
@@ -9,7 +11,7 @@
     get("photo-box").classList.toggle("hidden", !draft);
     marker.classList.toggle("hidden", !point);
     get("capture").disabled = busy || !ready || !connected || !!draft;
-    get("save-point").disabled = busy || !connected || !draft || !point;
+    get("save-point").disabled = busy || !connected || !draft || (!p7 && !point);
     get("save-plain").disabled = busy || !connected || !draft;
     get("clear").disabled = busy || !point;
     get("discard").disabled = busy || !draft;
@@ -24,11 +26,11 @@
 
   async function counts() {
     try {
-      const reply = await api("GET", "/api/p6/photos");
+      const reply = await api("GET", photos);
       if (reply.status !== 200) throw Error("無法讀取資料集");
       const c = reply.data.counts;
-      total = c.with_target + c.without_target;
-      get("counts").textContent = "有標點 " + c.with_target + " 張 · 無標點 " + c.without_target + " 張";
+      total = p7 ? (c.free && c.blocked) : c.with_target + c.without_target;
+      get("counts").textContent = p7 ? "可通行 " + c.free + " 張 · 有障礙 " + c.blocked + " 張" : "有標點 " + c.with_target + " 張 · 無標點 " + c.without_target + " 張";
     } catch (err) {
       total = 0;
       get("counts").textContent = err.message;
@@ -59,15 +61,16 @@
       runnerId = runner.started;
       ready = false;
     }
-    if (!connected) ready = false;
+    if (!connected) ready = window.p7ManualReady = false;
     update();
   };
-  window.onTaskConnectionLost = function () { connected = ready = false; update(); };
+  window.onTaskConnectionLost = function () { connected = ready = window.p7ManualReady = false; update(); };
   window.onTelemetry = function (data) {
     if (!draft && data.camera_ready !== ready) {
       status.textContent = data.camera_ready ? "相機已就緒，可拍照。" : "相機沒有更新，請確認連線。";
     }
     ready = data.camera_ready;
+    if (p7) window.p7ManualReady = ready && data.motors_ready && connected && !draft && !busy;
     if (!ready && data.camera_error && !draft) status.textContent = data.camera_error;
     update();
   };
@@ -75,7 +78,7 @@
   get("capture").onclick = () => command("capture", {}, result => {
     draft = result.id;
     photo.src = "data:image/jpeg;base64," + result.jpeg;
-    status.textContent = "點右側照片標註目標點，或直接存為無標點。";
+    status.textContent = p7 ? "可選填目標點，再選擇可通行或有障礙儲存。" : "點右側照片標註目標點，或直接存為無標點。";
   });
   photo.onclick = event => {
     if (busy || !draft) return;
@@ -93,23 +96,23 @@
     clearDraft();
     status.textContent = "已捨棄照片。";
   };
-  function save(target) {
-    command("save", { id: draft, point: target }, result => {
+  function save(target, label) {
+    command("save", { id: draft, point: target, label }, result => {
       clearDraft();
       status.textContent = "已儲存 " + result.file;
       counts();
     });
   }
-  get("save-point").onclick = () => save(point);
-  get("save-plain").onclick = () => save(null);
+  get("save-point").onclick = () => save(point, "free");
+  get("save-plain").onclick = () => save(p7 ? point : null, "blocked");
   get("pack").onclick = async function () {
     packing = true;
     update();
     try {
-      const reply = await api("POST", "/api/p6/photos/pack", {});
+      const reply = await api("POST", photos + "/pack", {});
       if (reply.status !== 200) throw Error(reply.data.error || "打包失敗");
       const link = document.createElement("a");
-      link.href = "/api/p6/photos/pack/" + reply.data.id;
+      link.href = photos + "/pack/" + reply.data.id;
       link.click();
       status.textContent = "資料集已打包，開始下載。";
     } catch (err) {

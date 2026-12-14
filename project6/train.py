@@ -21,13 +21,13 @@ CLASS_NAMES = Path(__file__).with_name('classes.txt').read_text(encoding='utf-8'
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.bmp', '.webp', '.tif', '.tiff'}
 
 
-def validate_dataset(root, splits=('train', 'val')):
+def validate_dataset(root, splits=('train', 'val'), class_names=CLASS_NAMES):
     root = Path(root)
     split_images = {}
     classes_file = root / 'classes.txt'
     if classes_file.is_file():
         names = [s.strip() for s in classes_file.read_text(encoding='utf-8-sig').splitlines() if s.strip()]
-        if names != CLASS_NAMES:
+        if names != list(class_names):
             raise ValueError('classes.txt 與教材類別順序不同，請先確認標註 ID。')
     for split in splits:
         image_dir = root / 'images' / split
@@ -48,7 +48,7 @@ def validate_dataset(root, splits=('train', 'val')):
                 if len(values) != 5 or not all(math.isfinite(v) for v in values):
                     raise ValueError('標註需為五欄有限數值：' + str(label_path))
                 cls, x, y, w, h = values
-                if not (cls.is_integer() and 0 <= cls < 4 and 0 <= x <= 1 and 0 <= y <= 1
+                if not (cls.is_integer() and 0 <= cls < len(class_names) and 0 <= x <= 1 and 0 <= y <= 1
                         and 0 < w <= 1 and 0 < h <= 1):
                     raise ValueError('標註類別或座標不正確：' + str(label_path))
         split_images[split] = images
@@ -137,11 +137,12 @@ def augment(root, images, aug_root, settings):
         out_label.write_text(rotate_labels(source_label, matrix, width, height), encoding='utf-8')
 
 
-def train(args):
+def train(args, class_names=CLASS_NAMES):
+    class_names = list(class_names)
     dataset = Path(args.dataset).expanduser().resolve()
     if min(args.epochs, args.batch) < 1 or args.workers < 0:
         raise ValueError('Epochs and batch must be positive; workers must be nonnegative.')
-    images = validate_dataset(dataset)
+    images = validate_dataset(dataset, class_names=class_names)
     if Path(args.name).name != args.name or args.name in ('', '.', '..'):
         raise ValueError('Run name must be a single directory name.')
     output = Path(args.output).expanduser().resolve()
@@ -154,7 +155,7 @@ def train(args):
         'motion_kernel': 'project4_line',
     }
     if args.model == 'v4':
-        return train_v4(args, dataset, images, run, settings)
+        return train_v4(args, dataset, images, run, settings, class_names)
     if args.darknet:
         raise ValueError('--darknet 僅用於 YOLOv4。')
     import torch
@@ -185,7 +186,7 @@ def train(args):
             train_paths.append(str(aug_root / 'images'))
         config = {
             'path': str(dataset), 'train': train_paths if settings['enabled'] else train_paths[0],
-            'val': str(dataset / 'images/val'), 'names': dict(enumerate(CLASS_NAMES)),
+            'val': str(dataset / 'images/val'), 'names': dict(enumerate(class_names)),
         }
         if not args.resume:
             run.mkdir(parents=True, exist_ok=False)
@@ -193,7 +194,7 @@ def train(args):
         config_file.write_text(yaml.safe_dump(config, sort_keys=False), encoding='utf-8')
         if args.resume:
             model = YOLO(str(last))
-            if [model.names[i] for i in range(len(model.names))] != CLASS_NAMES:
+            if [model.names[i] for i in range(len(model.names))] != class_names:
                 raise ValueError('Checkpoint class order differs from classes.txt.')
             # Ultralytics prefers the previous data path when that file still exists.
             # Redirect the checkpoint metadata to the YAML prepared for this session.
@@ -212,11 +213,11 @@ def train(args):
     (run / 'package_versions.json').write_text(json.dumps(versions, indent=2), encoding='utf-8')
     best = run / 'weights/best.pt'
     if args.export:
-        export_onnx(best)
+        export_onnx(best, class_names=class_names)
     return best
 
 
-def train_v4(args, dataset, images, run, settings):
+def train_v4(args, dataset, images, run, settings, class_names=CLASS_NAMES):
     # The Project 5 helper is a sibling package for both CLI and notebooks.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     try:
@@ -262,7 +263,7 @@ def train_v4(args, dataset, images, run, settings):
             for path in (augmented / folder).iterdir():
                 path.rename(prepared / folder / 'train' / path.name)
     (run / 'augmentation.json').write_text(json.dumps(settings, indent=2), encoding='utf-8')
-    train_darknet(args, prepared, run, CLASS_NAMES, include_test=False, existing_run=True)
+    train_darknet(args, prepared, run, class_names, include_test=False, existing_run=True)
     best = run / 'weights/yolov4_best.weights'
     if best.is_file():
         return best

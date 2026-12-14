@@ -9,7 +9,7 @@ from pathlib import Path
 CLASS_NAMES = ['stop', 'pedestrian', 'rail', 'blocked']
 
 
-def check_onnx(path):
+def check_onnx(path, class_names=CLASS_NAMES):
     import onnx
     model = onnx.load(str(path))
     onnx.checker.check_model(model)
@@ -20,20 +20,20 @@ def check_onnx(path):
                for x in model.graph.output]
     if opsets.get('', opsets.get('ai.onnx')) != 12:
         raise ValueError('Exporter did not produce opset 12; check its environment')
-    if inputs != [[1, 3, 320, 320]] or outputs != [[1, 8, 2100]]:
-        raise ValueError('Expected static input [1,3,320,320], raw output [1,8,2100]')
+    if inputs != [[1, 3, 320, 320]] or outputs != [[1, 4 + len(class_names), 2100]]:
+        raise ValueError('Expected static 320 RGB input and raw YOLO output matching class count')
     print('ONNX checked:', opsets, inputs, outputs)
 
 
-def export_onnx(weights):
+def export_onnx(weights, class_names=CLASS_NAMES):
     from ultralytics import YOLO
     model = YOLO(str(weights))
-    if [model.names[i] for i in range(len(model.names))] != CLASS_NAMES:
-        raise ValueError('Expected stop/pedestrian/rail/blocked in the training ID order')
+    if [model.names[i] for i in range(len(model.names))] != list(class_names):
+        raise ValueError('Model class order differs from the expected training IDs')
     exported = Path(model.export(format='onnx', imgsz=320, batch=1,
                                 dynamic=False, opset=12, simplify=False,
                                 nms=False, device='cpu'))
-    check_onnx(exported)
+    check_onnx(exported, class_names=class_names)
     return exported
 
 

@@ -94,8 +94,6 @@ class BrowserPagesTest(unittest.TestCase):
         pages = [json.loads(l) for l in out.stdout.decode().splitlines() if l.startswith("{")]
         # Print for the HANDOFF record
         print("\n[browser] " + "; ".join("%s errors=%d" % (p["path"], len(p["errors"])) for p in pages))
-        # Every page was checked
-        self.assertEqual(len(pages), 10, out.stdout.decode()[-2000:])
         # No JavaScript errors anywhere
         self.assertEqual([(p["path"], p["errors"]) for p in pages if p["errors"]], [])
         for page in pages:
@@ -106,12 +104,16 @@ class BrowserPagesTest(unittest.TestCase):
                     self.assertEqual(info["after_stop"], "已停止", info)
         # Pages by path
         by = dict((p["path"], p["info"]) for p in pages)
-        # Home: all six tasks, resource line filled
-        self.assertEqual(by["/"]["tasks"], 6)
+        capture_tasks = ("drive_check", "lane_follow", "navigate", "search", "p6_capture", "p7_capture")
+        car_tasks = ("p6_drive", "p7_drive")
+        task_paths = ["/task/" + name for name in capture_tasks + car_tasks]
+        self.assertCountEqual([p["path"] for p in pages],
+                              ["/", "/lane/datasets", "/lane/training", "/lane/models"] + task_paths)
+        self.assertCountEqual(by["/"]["tasks"], task_paths)
         # Resource bar
         self.assertIn("CPU", by["/"]["res"])
         # Every task started, streamed pictures and showed telemetry
-        for t in ("drive_check", "lane_follow", "navigate", "search", "p6_capture"):
+        for t in capture_tasks:
             # Task page info
             info = by["/task/" + t]
             # Running badge seen
@@ -121,12 +123,16 @@ class BrowserPagesTest(unittest.TestCase):
             # Parameter form built
             if t == "p6_capture":
                 self.assertEqual(info["extra"], "\u7a7a")
+            elif t == "p7_capture":
+                self.assertEqual(info["extra"], 8)
             else:
                 self.assertGreater(info["fields"], 3, t)
-        # Project 6 driving and conversion only appear in car role.
-        drive = by["/task/p6_drive"]
-        self.assertFalse(drive["startable"])
-        self.assertFalse(drive["conversion"])
+        # Autonomous driving and conversion only appear in car role.
+        for name in car_tasks:
+            with self.subTest(task=name):
+                drive = by["/task/" + name]
+                self.assertFalse(drive["startable"])
+                self.assertFalse(drive["conversion"])
         # Training form built from the schema
         self.assertGreater(by["/lane/training"]["fields"], 15)
 

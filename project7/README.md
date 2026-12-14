@@ -51,3 +51,22 @@ python -m project7.train --dataset /path/to/dataset \
 ### 疑似卡困時
 
 前方連續受阻約 1.5 秒時，車會先停 0.2 秒，再改往另一側低速轉向，每次最多約 0.7 秒。脫困中連續 3 張新影格低於障礙門檻才會恢復直行。兩次轉向仍受阻時會停車並顯示「脫困失敗，請接手」。確認周圍空間並將車移到可通行處後，再重新啟動自主避障。
+
+## 選用隊友版推論
+
+`Inference.ipynb` 與 Studio 的 Project 7 自主避障任務可選二分類避障、錐筒＋路牌或循線＋錐筒＋路牌。先停車再切換模式。二分類使用原本的 TensorRT 引擎，五類偵測使用隊友 ONNX，循線另需隊友的 CoordConv 權重與 sanity 圖片。
+
+把隊友 ZIP 內的 `models/` 放到 JetBot，並在儲存庫根目錄執行。Notebook 的部署目錄用 `project7/runs/team_models`，Studio 用 `$STUDIO_HOME/models/p7_drive/team_models`。保留 `objects/` 和 `lane/` 子目錄。
+
+```bash
+TEAM_MODELS=project7/runs/team_models
+python -m project7.team.runtime.build_engine --fp16 --onnx "$TEAM_MODELS/objects/best.onnx" --engine "$TEAM_MODELS/objects/best_nano.engine"
+```
+
+需要循線時，在 JetBot 的 torch2trt 環境執行下列指令，將路徑換成對應部署目錄。
+
+```bash
+python -c 'from project7.team.road_following.deploy import build_trt; print(build_trt("project7/runs/team_models/lane"))'
+```
+
+循線啟動會重新比對 sanity 圖片的座標。先架高車輪確認障礙、停車牌和道路封閉的反應，再進入封閉場地試跑。

@@ -56,9 +56,12 @@ class Runtime(CameraLoopRuntime):
             ok, message = self.resources.quota_ok("recordings", len(jpeg) / 1e6, max_age=0)
             if not ok:
                 raise ValueError(message)
-            saved = storage.save(self.root, token, shape, jpeg, args.get("point"))
+            saved = self.save_photo(token, shape, jpeg, args)
             self.drafts[token] = (shape, None, saved)
         return {"file": saved}
+
+    def save_photo(self, token, shape, jpeg, args):
+        return storage.save(self.root, token, shape, jpeg, args.get("point"))
 
     def telemetry(self):
         return {"camera_ready": self.frame is not None and time.monotonic() - self.frame_t <= 2,

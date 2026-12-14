@@ -66,6 +66,7 @@ class Vehicle:
                 return False
             self.robot.stop()
             self.manual_until = 0
+            self.score = None
             self.detector = detector
             self.recovery_status = ""
             self.turn_deadline = 0
@@ -127,6 +128,7 @@ class Vehicle:
     def _infer(self, session):
         previous = None
         recovery = Recovery()
+        team = getattr(self.detector, "observe", None)
         try:
             while not session.stopping:
                 with self._lock:
@@ -135,10 +137,11 @@ class Vehicle:
                     time.sleep(.01)
                     continue
                 previous = frame
-                score = self.detector.predict(frame)
-                if not 0 <= score <= 1:
-                    raise ValueError("Invalid blocked score")
-                self.score = score
+                observation = team(frame, taken) if team else self.detector.predict(frame)
+                if not team:
+                    if not 0 <= observation <= 1:
+                        raise ValueError("Invalid blocked score")
+                    self.score = observation
                 with self._lock:
                     now = time.monotonic()
                     if now > self.inference_until or now - taken > MAX_FRAME_AGE:
@@ -146,14 +149,19 @@ class Vehicle:
                         session.stop()
                         return
                     power, threshold, turning, trim, direction = self.controls
-                    direction, power = recovery.choose(now, score >= threshold, direction, power, turning)
-                    self.recovery_status = recovery.status
-                    if recovery.failed:
-                        self.error = recovery.status
+                    if team:
+                        wheels, status, failed = self.detector.command(observation, now, power, threshold, turning)
+                        self.turn_deadline = self.detector.turn_deadline
+                    else:
+                        direction, power = recovery.choose(now, observation >= threshold, direction, power, turning)
+                        status, failed = recovery.status, recovery.failed
+                        self.turn_deadline = recovery.turn_until if direction in ("left", "right") else 0
+                        wheels = wheel_values(direction, power, trim) if direction else (0, 0)
+                    self.recovery_status = status
+                    if failed:
+                        self.error = status
                         session.stop()
                         return
-                    self.turn_deadline = recovery.turn_until if direction in ("left", "right") else 0
-                    wheels = wheel_values(direction, power, trim) if direction else (0, 0)
                     if session.set_motors(*wheels):
                         self.inference_until = now + MAX_FRAME_AGE
         except Exception as error:

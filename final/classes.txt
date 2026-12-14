@@ -1,0 +1,8 @@
+real_stop
+real_pedestrian
+real_rail
+real_blocked
+decoy_sign
+cone
+vehicle
+unknown_sign
