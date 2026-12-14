@@ -32,6 +32,16 @@ class DriveTest(unittest.TestCase):
         self.assertTrue(self.tick(1.3, "A", "real_blocked")[2])
         self.assertTrue(self.tick(1.4)[2])
 
+    def test_next_marker_cannot_skip_start_localization(self):
+        self.tick(1., "B")
+        self.assertEqual(self.tick(1.1, "B")[0], (0., 0.))
+        self.assertEqual(self.driver.mission.position, "A")
+        self.tick(1.2, "A")
+        self.assertGreater(self.tick(1.3, "A")[0][0], 0)
+        self.tick(1.4, "D")
+        self.assertTrue(self.tick(1.5, "D")[2])
+        self.assertEqual(self.driver.mission.position, "A")
+
     def test_cone_forces_left_and_manual_pickup(self):
         self.tick(1., "A")
         wheels, status, fault = self.tick(1.1, "A", "cone")

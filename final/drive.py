@@ -93,6 +93,10 @@ class DeliveryDrive:
         if mission.phase in ("await_pickup", "await_dropoff", "complete"):
             return (0., 0.), mission.phase, False
         if station and station != mission.position:
+            if not self.edge or self.edge[0] != mission.position:
+                return (0., 0.), "等待目前站點定位", False
+            if station != self.edge[1]:
+                return (0., 0.), "站點與目前路線不符，需停車確認", True
             mission.arrive(station)
         if mission.phase in ("await_pickup", "await_dropoff"):
             self.edge = None

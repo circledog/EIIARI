@@ -1,4 +1,6 @@
-# Final 智慧貨車模擬
+# Final 智慧貨車
+
+## 建立地圖與模擬任務
 
 在儲存庫根目錄執行 `python -m final.editor` 開啟地圖編輯器。Linux 若缺少 Tk 可安裝發行版的 Python Tk 套件。讀取站點照片另需 OpenCV，AprilTag 需要含 ArUco 的 OpenCV 版本。
 
@@ -13,7 +15,20 @@
 
 ## 採集 Final 資料
 
-在 JetBot 的 Jupyter 開啟 [Capture.ipynb](Capture.ipynb)。沿用 Project 7 的 WASD／方向鍵、相機與配平。定格會停止出力，可點照片標目標點。填採集場次，選路況與路牌，再按「儲存照片」。站點 ID 選填。路牌真偽不清楚時選「待確認」。角錐按實體路障記錄，另選固定或起跑後放置。可額外記錄藍、綠或紅區。打包 ZIP 同時保留影像與逐張 JSON，場次可用於隔離訓練與驗證資料。此介面記錄影像級路況與路牌，YOLO 框仍需另行標註。
+在 JetBot 的 Jupyter 開啟 [Capture.ipynb](Capture.ipynb)，執行程式碼儲存格。
+
+![資料採集介面，畫面由上到下是相機、方向鍵、拍照與下載按鈕，以及採集欄位](doc/images/capture.png)
+
+1. 選相機並按「開啟相機」。聚焦方向鍵區後，用 WASD／方向鍵移車，也可用滑鼠按按鈕。車子直行偏斜時再微調左右輪配平。
+2. 按「定格拍照」後，車子會停止出力，照片顯示在拍照按鈕下方。可點照片標目標點，也可直接存檔。
+3. 填「採集場次」，選路況與路牌，再按「儲存照片」。站點 ID 和賽道區選填。採集到角錐時，把路況設為「實體路障」，再選「固定」或「起跑後放置」。一般路牌真偽不清楚時可選「待確認」，干擾圖卡選「假」。
+
+### 打包下載
+
+1. 先按「儲存照片」。只有已儲存的照片會進 ZIP。
+2. 按拍照區的「打包下載」。Notebook 會將目前採集目錄內各場次的照片與逐張 JSON 紀錄打成一個 ZIP，再於畫面底部顯示下載連結。
+3. 點「下載」連結，把 ZIP 存到操作 Jupyter 的電腦。JetBot 上的原始照片會保留，打好的 ZIP 也會留在 `final/data/`。
+4. 在電腦解壓縮後，依下節畫 YOLO 方框並整理資料夾。採集 JSON 記錄路況、路牌、場次、站點和選填目標點。目標點只是一個座標，路牌和障礙物仍需標註方框。
 
 ## 訓練與匯出
 
@@ -28,7 +43,11 @@ dataset/
   labels/val/
 ```
 
-在電腦開 [Training.ipynb](Training.ipynb)，或從儲存庫根目錄執行：
+在電腦或 Colab 開 [Training.ipynb](Training.ipynb)。選擇已解壓的 YOLO 資料集根目錄，選裝置和輪數。先按「檢查資料」，確認通過後按「訓練並匯出 ONNX」。訓練結果位於 `final/runs/<訓練名稱>/`。
+
+![訓練介面，包含資料集、裝置、輪數、資料增強與匯出按鈕](doc/images/training.png)
+
+也可以從儲存庫根目錄執行：
 
 ```bash
 python -m final.train --dataset /path/to/dataset --check-only
@@ -38,6 +57,9 @@ python -m final.train --dataset /path/to/dataset --device 0 --epochs 30 --augmen
 `--augment` 會加上旋轉與隨機方向動態模糊。先前 Project 6 的資料集與指令可照原方式使用。Final 的 `--model v4` 可用 Darknet 做比較，需提供 `--darknet` 與 `--weights`。下方車控入口使用 Final 的 YOLO11 原始輸出 TensorRT 引擎。
 
 ## JetBot 推論與車控
+
+![取送貨介面，包含相機、地圖、引擎、站點、轉向參數與取卸貨確認按鈕](doc/images/inference.png)
+
 
 1. 把訓練產出的 `best.onnx` 複製到 JetBot，在目標車上建置引擎。
 
