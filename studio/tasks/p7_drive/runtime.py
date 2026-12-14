@@ -5,6 +5,7 @@ import time
 
 from project7.recovery import Recovery
 from project7.tensorrt import Classifier
+from project7.team_drive import TeamDrive
 from project7.vehicle import MAX_FRAME_AGE, wheel_values
 from studio import config
 from studio.camloop import CameraLoopRuntime
@@ -16,11 +17,13 @@ class Runtime(CameraLoopRuntime):
     def __init__(self, ctx):
         super().__init__(ctx)
         engine = Path(config.home_file("models", "p7_drive", "active.engine"))
-        if not engine.is_file() or not engine.stat().st_size:
+        self.mode = ctx.params.get("mode", "binary")
+        if self.mode == "binary" and (not engine.is_file() or not engine.stat().st_size):
             raise ValueError("請先在 JetBot 轉換 Project 7 ONNX")
         if self.camera is None:
             raise ValueError("相機無法開啟")
-        self.detector = Classifier(engine)
+        self.detector = (Classifier(engine) if self.mode == "binary"
+                         else TeamDrive(engine.parent / "team_models", self.mode))
         self.recovery = Recovery()
         self.preview_t = self.generation = self.turn_deadline = 0
         self.score = None
@@ -53,6 +56,8 @@ class Runtime(CameraLoopRuntime):
                 raise ValueError("請確認跑道、實體馬達和即時推論預覽")
             self.generation += 1
             self.recovery = Recovery()
+            if self.mode != "binary":
+                self.detector.reset()
             self.status = "driving"
             self.driving, self.last_ok = True, now
         return {}
@@ -61,13 +66,14 @@ class Runtime(CameraLoopRuntime):
         taken = self.frame_t
         with self.lock:
             generation = self.generation
-        score = self.detector.predict(frame)
-        if not 0 <= score <= 1:
+        score = self.detector.predict(frame) if self.mode == "binary" else self.detector.observe(frame, taken)
+        if self.mode == "binary" and not 0 <= score <= 1:
             raise ValueError("Invalid blocked score")
         now = time.monotonic()
         with self.lock:
             if now - taken <= MAX_FRAME_AGE:
-                self.preview_t, self.score = now, score
+                self.preview_t = now
+                self.score = score if self.mode == "binary" else None
                 if self.driving and generation == self.generation:
                     if now - self.last_ok > MAX_FRAME_AGE:
                         self.stop_drive("watchdog", fault=True)
@@ -78,6 +84,15 @@ class Runtime(CameraLoopRuntime):
 
     def apply_score(self, now, score):
         p = self.ctx.params
+        if self.mode != "binary":
+            wheels, status, fault = self.detector.command(score, now, p["power"], p["threshold"], p["turn"])
+            if fault:
+                self.stop_drive(status)
+                return
+            self.ctx.robot.left_motor.value, self.ctx.robot.right_motor.value = wheels
+            self.turn_deadline = self.detector.turn_deadline
+            self.last_ok, self.status = now, status
+            return
         direction, power = self.recovery.choose(
             now, score >= p["threshold"], p["direction"], p["power"], p["turn"])
         if self.recovery.failed:

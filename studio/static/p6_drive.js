@@ -9,6 +9,7 @@
     rail: "平交道：暫停", pedestrian: "行人：減速", blocked: "道路封閉：已停車",
     "no lane": "缺少車道線：馬達已停", button: "馬達已停", watchdog: "推論逾時：已停車",
     camera_stalled: "相機沒有更新：已停車", loop_error: "推論失敗：已停車"};
+  const anyEngine = value => value.engine || (p7 && value.team_objects);
   function update() {
     const running = runner && runner.status === "running";
     get("drive-go").disabled = issuing || !running || !state.preview_ready || !state.motors_ready ||
@@ -21,7 +22,7 @@
       !model.source || !!(model.missing_modules && model.missing_modules.length);
     const start = document.getElementById("start");
     const converting = model.job && model.job.status === "running";
-    if (start && (!model.engine || converting || (runner && !["stopped", "failed"].includes(runner.status)))) {
+    if (start && (!anyEngine(model) || converting || (runner && !["stopped", "failed"].includes(runner.status)))) {
       start.disabled = true;
     }
   }
@@ -29,16 +30,18 @@
     try {
       const res = await api("GET", endpoint);
       if (res.status !== 200) throw Error(res.data.error);
-      const wasReady = model.engine;
+      const wasReady = anyEngine(model);
       model = res.data;
       const start = document.getElementById("start");
-      if (model.engine && !wasReady && !other && start && (!runner || ["stopped", "failed"].includes(runner.status))) {
+      if (anyEngine(model) && !wasReady && !other && start && (!runner || ["stopped", "failed"].includes(runner.status))) {
         start.disabled = false;
       }
       const job = model.job;
       const states = {queued: "等待任務釋放裝置", running: "轉換中", done: "轉換完成",
         failed: "轉換失敗", cancelled: "轉換已取消", interrupted: "轉換中斷"};
       const details = [model.engine ? "已有引擎" : "尚無引擎"];
+      if (p7) details.push(model.team_lane ? "五類與循線引擎已就緒" :
+        model.team_objects ? "五類引擎已就緒" : "五類引擎尚未部署");
       if (!model.converter) details.push("容器內找不到 trtexec");
       if (model.missing_modules.length) details.push("容器內缺少 " + model.missing_modules.join("、"));
       if (job) details.push(states[job.status] || job.status);

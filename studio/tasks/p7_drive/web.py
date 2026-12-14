@@ -1,5 +1,6 @@
 """Upload Project 7 ONNX and queue JetBot TensorRT conversion."""
 
+from pathlib import Path
 import sys
 
 from studio import config
@@ -13,6 +14,14 @@ class Model(ConvertApi):
     @staticmethod
     def model_path(name):
         return config.home_file("models", "p7_drive", name)
+
+    def extra_status(self):
+        root = Path(self.model_path("active.engine")).parent / "team_models"
+        objects = root / "objects" / "best_nano.engine"
+        lane = root / "lane" / "best_steering_model_xy_trt.pth"
+        has_objects = objects.is_file() and objects.stat().st_size > 0
+        return {"team_objects": has_objects,
+                "team_lane": has_objects and lane.is_file() and lane.stat().st_size > 0}
 
     def convert_command(self, binary, source):
         return [sys.executable, "-m", "project7.tensorrt", "--trtexec", binary,

@@ -38,6 +38,9 @@ class ModelApi(BaseHandler):
         return next((job for job in self.studio.manager.jobs.jobs.values()
                      if job.kind == self.job_kind and job.status in ("queued", "running")), None)
 
+    def extra_status(self):
+        return {}
+
     @api_auth
     def get(self):
         job = self.active_job()
@@ -47,7 +50,7 @@ class ModelApi(BaseHandler):
                          "missing_modules": missing_modules(),
                          "source": os.path.isfile(self.model_path("source.onnx")),
                          "engine": os.path.isfile(engine) and os.path.getsize(engine) > 0,
-                         "busy": bool(job), "job": job.to_dict() if job else last})
+                         "busy": bool(job), "job": job.to_dict() if job else last, **self.extra_status()})
 
     def check_available(self):
         if self.studio.role != "car":

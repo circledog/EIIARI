@@ -4,7 +4,9 @@ TASK = {
     "id": "p7_drive", "title": "Project 7 自主避障",
     "description": "上傳 ONNX 轉換 TensorRT，預覽障礙分數並進行自主避障。",
     "status": "ready", "order": 18, "roles": ["car"], "devices": ["camera", "motors"],
-    "params": [
+    "params": [{"name": "mode", "type": "choice", "default": "binary", "label": "推論模式",
+                "choices": [["binary", "二分類避障"], ["objects", "錐筒＋路牌"],
+                            ["lane_objects", "循線＋錐筒＋路牌"]]}] + [
         {"name": name, "type": "float", "default": default, "min": low, "max": high,
          "step": .01, "label": label, "help": help_text, "inline_help": True, "live": True}
         for name, default, low, high, label, help_text in (
